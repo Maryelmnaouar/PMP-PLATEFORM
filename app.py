@@ -1259,13 +1259,13 @@ def task_finish(task_id):
     if pending:
         flash("Tous les points doivent être validés avant de terminer la tâche.", "error")
         return redirect(url_for("task_run", task_id=task_id))
+    dur = _int(request.form.get("duration_min"))
+    if not dur or dur < 1 or dur > 1440:
+        flash("Renseignez le temps réel passé sur la tâche (en minutes, entre 1 et 1440).", "error")
+        return redirect(url_for("task_run", task_id=task_id))
     started = t["started_at"] or now()
-    try:
-        dur = int((dt.datetime.now() - dt.datetime.strptime(started, "%Y-%m-%d %H:%M")).total_seconds() // 60)
-    except ValueError:
-        dur = None
     ex("UPDATE tasks SET status='Réalisée', completed_at=?, started_at=?, duration_min=?, reject_comment=NULL WHERE id=?",
-       (now(), started, max(dur or 1, 1), task_id))
+       (now(), started, dur, task_id))
     flash("Tâche terminée : elle est envoyée au chef d'équipe pour confirmation.", "success")
     return redirect(url_for("home"))
 

@@ -31,9 +31,13 @@
     {% set n_ok = items|selectattr('ok','ne',none)|list|length %}
     <div class="row" style="margin-top:14px">
       <div class="sp"><div class="bar"><i style="width:{{ (100*n_ok/(items|length))|round|int if items else 0 }}%"></i></div><span class="small">{{ n_ok }} / {{ items|length }} points</span></div>
-      {% if editable %}<form method="post" action="{{ url_for('task_finish', task_id=t.id) }}"><button class="btn {{ 'green' if all_done else 'grey' }} big" {{ '' if all_done else 'disabled' }}>Terminer la tâche</button></form>{% endif %}
+      {% if editable %}<form method="post" action="{{ url_for('task_finish', task_id=t.id) }}" class="finish-form">
+        <label class="small" style="display:block;margin-bottom:6px"><b>Temps réel passé (min) *</b>{% if t.std %} <span class="muted">· standard : {{ t.std }} min</span>{% endif %}
+          <input type="number" name="duration_min" min="1" max="1440" step="1" required inputmode="numeric" placeholder="ex. {{ t.std or 15 }}" style="display:block;width:100%;max-width:220px;margin-top:4px" {{ '' if all_done else 'disabled' }}>
+        </label>
+        <button class="btn {{ 'green' if all_done else 'grey' }} big" {{ '' if all_done else 'disabled' }}>Terminer la tâche</button></form>{% endif %}
     </div>
-    {% if t.status in ('Réalisée','Confirmée') %}<p class="small muted">Terminée le {{ t.completed_at|dt }} en {{ t.duration_min }} min{% if t.confirmed_at %} · confirmée le {{ t.confirmed_at|dt }}{% endif %}.</p>{% endif %}
+    {% if t.status in ('Réalisée','Confirmée') %}<p class="small muted">Terminée le {{ t.completed_at|dt }} · temps réel déclaré : <b>{{ t.duration_min }} min</b>{% if t.std %} (standard {{ t.std }} min){% endif %}{% if t.confirmed_at %} · confirmée le {{ t.confirmed_at|dt }}{% endif %}.</p>{% endif %}
   </div>
   <div>
     <div class="card"><h3>Consignes</h3>
