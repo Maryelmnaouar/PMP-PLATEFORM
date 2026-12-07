@@ -41,7 +41,7 @@
     <a class="nav {{ 'on' if ep.startswith('sap_') }}" href="{{ url_for('sap_settings') }}">Intégration SAP</a>
     {% endif %}
     <div class="sidefoot">{{ me.name }}<br>{{ me.role|t }}<br><a href="{{ url_for('account') }}" style="color:#fff;font-weight:700">Mon compte</a> · <a href="{{ url_for('logout') }}" style="color:#fff;font-weight:700">Se déconnecter</a>
-      <div class="lang-switch">{% for code, label in LANGS %}<a href="{{ url_for('set_lang', code=code) }}" class="{{ 'on' if cur_lang == code }}" title="{{ label }}">{{ code|upper }}</a>{% endfor %}</div></div>
+      <div class="lang-switch side-lang">{% for code, label in LANGS %}<a href="{{ url_for('set_lang', code=code) }}" class="{{ 'on' if cur_lang == code }}" title="{{ label }}">{{ code|upper }}</a>{% endfor %}</div></div>
   </aside>
   <main>
     <header class="top">
@@ -50,6 +50,7 @@
       <div class="who">
         <img class="head-logo" src="{{ url_for('static', filename='img/logo-ecbc.png') }}" alt="ECBC">
         {% if can('tags_create') %}<a class="btn red" href="{{ url_for('tag_new') }}">+ Lancer un TAG</a>{% endif %}
+        <div class="lang-switch top-lang">{% for code, label in LANGS %}<a href="{{ url_for('set_lang', code=code) }}" class="{{ 'on' if cur_lang == code }}" title="{{ label }}">{{ code|upper }}</a>{% endfor %}</div>
         <div class="av">{{ me.name[0] }}</div>
         <div class="nm"><b>{{ me.name }}</b><small>{{ me.role|t }}{% if me_plants %} · {{ me_plants|t }}{% endif %}{% if me_sgas %} · {{ me_sgas if me_sgas|length < 40 else 'Toutes SGA' }}{% endif %}</small></div>
       </div>

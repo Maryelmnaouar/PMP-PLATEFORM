@@ -371,5 +371,8 @@ a,button,.btn,.tagcard,.zone,.blank,select,label{touch-action:manipulation}
 .lang-switch a{color:#c9d2db;font-weight:800;font-size:11px;padding:3px 8px;border:1px solid rgba(255,255,255,.25);border-radius:6px;text-decoration:none}
 .lang-switch a.on{background:#fff;color:#17202b;border-color:#fff}
 .login-lang{justify-content:flex-end;margin:0 0 10px}
-.login-lang a{color:#6b7480;border-color:#dce1e6}
-.login-lang a.on{background:#17202b;color:#fff;border-color:#17202b}
+.top-lang{margin:0;gap:4px}
+.login-lang a,.top-lang a{color:#6b7480;border-color:#dce1e6}
+.login-lang a.on,.top-lang a.on{background:#17202b;color:#fff;border-color:#17202b}
+.side-lang{display:none}
+@media (max-width:860px){.top-lang{display:none}.side-lang{display:flex}}
