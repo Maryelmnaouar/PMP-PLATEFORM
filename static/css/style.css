@@ -366,3 +366,10 @@ a,button,.btn,.tagcard,.zone,.blank,select,label{touch-action:manipulation}
 }
 .board-logo{width:62px;height:62px}
 .anom-board .anom-sub{margin-bottom:24px}
+
+.lang-switch{display:flex;gap:6px;margin-top:10px}
+.lang-switch a{color:#c9d2db;font-weight:800;font-size:11px;padding:3px 8px;border:1px solid rgba(255,255,255,.25);border-radius:6px;text-decoration:none}
+.lang-switch a.on{background:#fff;color:#17202b;border-color:#fff}
+.login-lang{justify-content:flex-end;margin:0 0 10px}
+.login-lang a{color:#6b7480;border-color:#dce1e6}
+.login-lang a.on{background:#17202b;color:#fff;border-color:#17202b}

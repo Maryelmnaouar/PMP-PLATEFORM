@@ -1,3 +1,4 @@
+const T = s => (window.I18N && window.I18N[s]) || s;
 // MAKINTI — interactions
 (function () {
   const $ = (s, r = document) => r.querySelector(s);
@@ -31,7 +32,7 @@
 
   // Rejet avec commentaire obligatoire
   $$('form[data-reject]').forEach(f => f.addEventListener('submit', e => {
-    const c = prompt('Motif du rejet (obligatoire) :');
+    const c = prompt(T('Motif du rejet (obligatoire) :'));
     if (!c) { e.preventDefault(); return; }
     f.querySelector('input[name=comment]').value = c;
   }));
@@ -104,7 +105,7 @@
     const doDrop = (card, z) => {
       const id = card.dataset.id, to = z.dataset.status;
       if (card.dataset.sap === '1' && !card.dataset.notif && to !== 'Nouveau') {
-        alert(card.dataset.code + ' doit d\'abord être validé par le chef d\'équipe production, avec le N° de l\'avis SAP.');
+        alert(card.dataset.code + T(" doit d'abord être validé par le chef d'équipe production, avec le N° de l'avis SAP."));
         return;
       }
       if (to === 'En cours' || to === 'Traité') {
@@ -129,7 +130,7 @@
           if (!j.ok) { alert(j.message); return; }
           window.location.reload();
         })
-        .catch(() => alert('Erreur de communication avec le serveur.'));
+        .catch(() => alert(T('Erreur de communication avec le serveur.')));
     };
 
     // Souris (glisser-déposer HTML5)
@@ -247,7 +248,7 @@
       const t = z._toggle;
       if (t) {
         t.classList.toggle('open', open);
-        t.querySelector('.lbl-t').textContent = open ? 'Replier la pile' : 'Voir les ' + cards.length + ' TAGs';
+        t.querySelector('.lbl-t').textContent = open ? T('Replier la pile') : T('Voir les ') + cards.length + T(' TAGs');
       }
     };
     zones.forEach(z => {
@@ -278,7 +279,7 @@
       const openAll = all.dataset.state !== 'open';
       zones.forEach(z => { if ($$('.tagcard', z).length > 1) { z.classList.toggle('open', openAll); store.set(key(z), openAll ? '1' : ''); layout(z); } });
       all.dataset.state = openAll ? 'open' : '';
-      all.textContent = openAll ? 'Tout replier' : 'Tout déplier';
+      all.textContent = openAll ? T('Tout replier') : T('Tout déplier');
     });
   }
 
@@ -323,7 +324,7 @@
 
   // Formulaire TAG : sélection du type depuis la couleur
   $$('.typesel input').forEach(r => r.addEventListener('change', () => {
-    const p = $('#a6-preview'); if (p) { p.className = 'a6 ' + r.value; p.querySelector('.ttl').textContent = 'ÉTIQUETTE ' + ({AM:'BLEUE', RCM:'ROUGE', SAFETY:'JAUNE'})[r.value];
+    const p = $('#a6-preview'); if (p) { p.className = 'a6 ' + r.value; p.querySelector('.ttl').textContent = T('ÉTIQUETTE ') + T(({AM:'BLEUE', RCM:'ROUGE', SAFETY:'JAUNE'})[r.value]);
       const ol = $('#pv-otline'); if (ol) ol.style.display = r.value === 'AM' ? 'none' : ''; }
   }));
   // Aperçu étiquette en direct
@@ -332,7 +333,7 @@
   live('#anomaly_type', '#pv-atype'); live('#observed_at', '#pv-obs');
   const obs = $('#observed_by'); if (obs) obs.addEventListener('change', () => $('#pv-observer').textContent = obs.value ? obs.options[obs.selectedIndex].text.replace(/ \(.*\)$/, '') : '');
   const eqs = $('#equipment_id'); if (eqs) eqs.addEventListener('change', () => $('#pv-machine').textContent = eqs.options[eqs.selectedIndex].text);
-  const ats = $('#anomaly_type'); if (ats) ats.addEventListener('change', () => $('#pv-atype').textContent = ats.value);
+  const ats = $('#anomaly_type'); if (ats) ats.addEventListener('change', () => $('#pv-atype').textContent = ats.options ? ats.options[ats.selectedIndex].text : ats.value);
 
   // Paramètres : listes en cascade Usine → Ligne → SGA
   const plantSel = $('[data-cascade=plant]');
@@ -340,13 +341,13 @@
   const sgaSel = $('[data-cascade=sga]');
   if (plantSel && lineSel) plantSel.addEventListener('change', () => {
     fetch('/api/lines?plant_id=' + plantSel.value).then(r => r.json()).then(rows => {
-      lineSel.innerHTML = '<option value="">— Ligne —</option>' + rows.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
-      if (sgaSel) sgaSel.innerHTML = '<option value="">— Aucune SGA —</option>';
+      lineSel.innerHTML = '<option value="">' + T('— Ligne —') + '</option>' + rows.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+      if (sgaSel) sgaSel.innerHTML = '<option value="">' + T('— Aucune SGA —') + '</option>';
     });
   });
   if (lineSel && sgaSel) lineSel.addEventListener('change', () => {
     fetch('/api/sgas?line_id=' + lineSel.value).then(r => r.json()).then(rows => {
-      sgaSel.innerHTML = '<option value="">— Aucune SGA —</option>' + rows.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+      sgaSel.innerHTML = '<option value="">' + T('— Aucune SGA —') + '</option>' + rows.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
     });
   });
 })();
@@ -355,7 +356,7 @@
 document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => {
   const el = document.getElementById(b.dataset.copy);
   const txt = el ? (el.value !== undefined && el.tagName !== 'DIV' && el.tagName !== 'CODE' ? el.value : el.textContent) : '';
-  const done = () => { const o = b.textContent; b.textContent = 'Copié ✓'; setTimeout(() => b.textContent = o, 1400); };
+  const done = () => { const o = b.textContent; b.textContent = T('Copié ✓'); setTimeout(() => b.textContent = o, 1400); };
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(done).catch(() => fallback());
   else fallback();
   function fallback() { const t = document.createElement('textarea'); t.value = txt; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); done(); } catch (e) {} t.remove(); }
@@ -371,11 +372,11 @@ document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click'
   }
   function fill(sel, eqId) {
     const cur = sel.value || sel.dataset.current || '';
-    if (!eqId) { sel.innerHTML = ''; sel.add(new Option("— Choisir d'abord la machine —", '')); return; }
+    if (!eqId) { sel.innerHTML = ''; sel.add(new Option(T("— Choisir d'abord la machine —"), '')); return; }
     load(eqId).then(list => {
       sel.innerHTML = '';
-      sel.add(new Option('— Choisir l\'organe —', ''));
-      if (cur && list.indexOf(cur) < 0) sel.add(new Option(cur + ' (ancienne saisie)', cur));
+      sel.add(new Option(T("— Choisir l'organe —"), ''));
+      if (cur && list.indexOf(cur) < 0) sel.add(new Option(cur + T(' (ancienne saisie)'), cur));
       list.forEach(o => sel.add(new Option(o, o)));
       sel.value = cur;
       sel.dispatchEvent(new Event('input'));
@@ -418,7 +419,7 @@ document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click'
     const before = es.value;
     const grps = allGroups.filter(g => g.dataset.line === ls.value).map(g => g.cloneNode(true));
     const ph = eqPh.cloneNode(true);
-    ph.textContent = !ps.value ? "— Choisir d'abord l'usine —" : (!ls.value ? "— Choisir d'abord la ligne —" : '— Choisir la machine —');
+    ph.textContent = !ps.value ? T("— Choisir d'abord l'usine —") : (!ls.value ? T("— Choisir d'abord la ligne —") : T('— Choisir la machine —'));
     es.replaceChildren(ph, ...grps);
     es.value = keep && Array.from(es.options).some(o => o.value === keep) ? keep : '';
     if (es.value !== before) es.dispatchEvent(new Event('change', { bubbles: true }));
@@ -470,7 +471,7 @@ document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click'
   function fill(keep) {
     const before = es.value;
     const p = ph.cloneNode(true);
-    p.textContent = ls.value ? '— Choisir la machine —' : "— Choisir d'abord la ligne —";
+    p.textContent = ls.value ? T('— Choisir la machine —') : T("— Choisir d'abord la ligne —");
     es.replaceChildren(p, ...groups.filter(g => g.dataset.line === ls.value).map(g => g.cloneNode(true)));
     es.value = keep && Array.from(es.options).some(o => o.value === keep) ? keep : '';
     if (es.value !== before) es.dispatchEvent(new Event('change', { bubbles: true }));

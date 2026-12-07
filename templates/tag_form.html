@@ -12,7 +12,7 @@
       <div class="typesel">
         {% for t in TAG_TYPES %}
         <input type="radio" name="type" id="ty-{{ t.key }}" value="{{ t.key }}" {{ 'checked' if (v.type or 'AM')==t.key }}>
-        <label for="ty-{{ t.key }}" style="background:{{ t.color }};color:{{ t.text }}">{{ t.label }} — {{ t.color_name }}<small>{{ t.hint }}</small></label>
+        <label for="ty-{{ t.key }}" style="background:{{ t.color }};color:{{ t.text }}">{{ t.label }} — {{ t.color_name|t }}<small>{{ t.hint }}</small></label>
         {% endfor %}
       </div>
     </div>
@@ -43,7 +43,7 @@
     <div class="grid g2">
       <div class="field" style="grid-column:span 2"><label class="lbl">Anomalie découverte par *</label>
         <select name="observed_by" id="observed_by" required><option value="">— Choisir la personne —</option>
-          {% for u in users %}<option value="{{ u.id }}" {{ 'selected' if v.observed_by|string==u.id|string }}>{{ u.name }} ({{ u.role }})</option>{% endfor %}</select></div>
+          {% for u in users %}<option value="{{ u.id }}" {{ 'selected' if v.observed_by|string==u.id|string }}>{{ u.name }} ({{ u.role|t }})</option>{% endfor %}</select></div>
     </div>
     <div class="field photo-pick"><label class="lbl" for="photo">Photo de l'anomalie</label>
       <input type="file" name="photo" id="photo" accept="image/*">

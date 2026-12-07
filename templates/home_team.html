@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% from "_ui.html" import status_pill, type_pill, task_pill with context %}
 {% block title %}Accueil{% endblock %}
-{% block heading %}Tableau de bord — {{ me.role }}{% endblock %}
+{% block heading %}Tableau de bord — {{ me.role|t }}{% endblock %}
 {% block subheading %}Suivi de l'équipe{% if can('confirm') %} et confirmation des travaux{% endif %}{% endblock %}
 {% block content %}
 <form class="filters" method="get">
   <div class="field"><label class="lbl">SGA</label><select name="sga" onchange="this.form.submit()"><option value="">Toutes mes SGA</option>{% for s in sgas %}<option value="{{ s.id }}" {{ 'selected' if sel_sga==s.id|string }}>{{ s.name }}</option>{% endfor %}</select></div>
-  <div class="field"><label class="lbl">Membre</label><select name="member" onchange="this.form.submit()"><option value="">Tous</option>{% for m in members %}<option value="{{ m.id }}" {{ 'selected' if sel_member==m.id|string }}>{{ m.name }} ({{ m.role }})</option>{% endfor %}</select></div>
+  <div class="field"><label class="lbl">Membre</label><select name="member" onchange="this.form.submit()"><option value="">Tous</option>{% for m in members %}<option value="{{ m.id }}" {{ 'selected' if sel_member==m.id|string }}>{{ m.name }} ({{ m.role|t }})</option>{% endfor %}</select></div>
   <div class="field"><label class="lbl">Période</label><select name="period" onchange="this.form.submit()">{% for k,l in [('semaine','Cette semaine'),('mois','30 derniers jours'),('trimestre','90 derniers jours')] %}<option value="{{ k }}" {{ 'selected' if period==k }}>{{ l }}</option>{% endfor %}</select></div>
 </form>
 <div class="grid g5" style="margin-bottom:16px">
@@ -23,7 +23,7 @@
     <div class="tbl-wrap"><table>
       <tr><th>Membre</th><th>Rôle</th><th>SGA</th><th>Tâches</th><th>Taux</th><th>5S</th><th>TAGs émis</th><th>TAGs ouverts</th></tr>
       {% for p in perf %}
-      <tr><td><b>{{ p.m.name }}</b></td><td>{{ p.m.role }}</td><td class="small">{{ p.sga }}</td><td>{{ p.k.done }}/{{ p.k.planned }}</td>
+      <tr><td><b>{{ p.m.name }}</b></td><td>{{ p.m.role|t }}</td><td class="small">{{ p.sga }}</td><td>{{ p.k.done }}/{{ p.k.planned }}</td>
         <td><div class="row" style="gap:6px;flex-wrap:nowrap"><div class="bar" style="width:70px"><i style="width:{{ p.k.rate }}%;background:{{ '#17a45a' if p.k.rate>=80 else ('#f08a00' if p.k.rate>=50 else '#d71920') }}"></i></div>{{ p.k.rate }}%</div></td>
         <td>{{ p.k.score_5s ~ '%' if p.k.score_5s is not none else '—' }}</td><td>{{ p.k.emitted }}</td><td>{{ p.k.open_tags }}</td></tr>
       {% else %}<tr><td colspan="8" class="empty">{% if me.role in ("Chef d'équipe Production", "Chef d'équipe Maintenance") %}Aucun membre rattaché à votre équipe. L'administrateur doit renseigner le chef d'équipe dans la fiche de chaque {{ 'opérateur' if me.role=="Chef d'équipe Production" else 'technicien' }}.{% else %}Aucun membre dans ce périmètre.{% endif %}</td></tr>{% endfor %}

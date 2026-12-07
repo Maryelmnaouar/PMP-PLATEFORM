@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Suivi AM{% endblock %}
 {% block heading %}Tableau de bord de suivi AM{% if d.sga_one %} — Étape {{ d.sga_one.am_step }} · {{ d.sga_one.name }}{% endif %}{% endblock %}
-{% block subheading %}Année {{ d.year }} jusqu'à fin {{ months_fr[d.n_months-1]|lower }} · {% if d.sga_one %}{{ d.sga_one.plant_name }} · {{ d.sga_one.line_name }}{% else %}{{ d.n_sgas }} SGA dans la sélection{% endif %}{% endblock %}
+{% block subheading %}Année {{ d.year }} jusqu'à fin {{ months_fr[d.n_months-1]|t|lower }} · {% if d.sga_one %}{{ d.sga_one.plant_name }} · {{ d.sga_one.line_name }}{% else %}{{ d.n_sgas }} SGA dans la sélection{% endif %}{% endblock %}
 {% block content %}
 <style>
 .tbd-svg{width:100%;height:auto;display:block}
@@ -35,15 +35,15 @@
   <div class="tbl-wrap"><table class="tbd-tbl">
     <tr><th></th>{% for m in months_fr %}<th>{{ m }}</th>{% endfor %}<th>YTD</th></tr>
     <tr class="sep"><td colspan="14">Nombre d'anomalies identifiées</td></tr>
-    {% for t in TAG_TYPES %}<tr><td><span class="dot" style="background:{{ t.color }}"></span>Tags {{ t.color_name|lower }}s ({{ t.label }})</td>{% for v in d.ident[t.key] %}<td class="{{ 'off' if loop.index > d.n_months }}">{{ v if loop.index <= d.n_months else '' }}</td>{% endfor %}<td><b>{{ d.ident[t.key][:d.n_months]|sum }}</b></td></tr>{% endfor %}
+    {% for t in TAG_TYPES %}<tr><td><span class="dot" style="background:{{ t.color }}"></span>TAGs {{ t.label }} (<span>{{ t.color_name }}</span>)</td>{% for v in d.ident[t.key] %}<td class="{{ 'off' if loop.index > d.n_months }}">{{ v if loop.index <= d.n_months else '' }}</td>{% endfor %}<td><b>{{ d.ident[t.key][:d.n_months]|sum }}</b></td></tr>{% endfor %}
     <tr class="sep"><td colspan="14">Nombre d'anomalies traitées</td></tr>
-    {% for t in TAG_TYPES %}<tr><td><span class="dot" style="background:{{ t.color }}"></span>Tags {{ t.color_name|lower }}s ({{ t.label }})</td>{% for v in d.treat[t.key] %}<td class="{{ 'off' if loop.index > d.n_months }}">{{ v if loop.index <= d.n_months else '' }}</td>{% endfor %}<td><b>{{ d.treat[t.key][:d.n_months]|sum }}</b></td></tr>{% endfor %}
+    {% for t in TAG_TYPES %}<tr><td><span class="dot" style="background:{{ t.color }}"></span>TAGs {{ t.label }} (<span>{{ t.color_name }}</span>)</td>{% for v in d.treat[t.key] %}<td class="{{ 'off' if loop.index > d.n_months }}">{{ v if loop.index <= d.n_months else '' }}</td>{% endfor %}<td><b>{{ d.treat[t.key][:d.n_months]|sum }}</b></td></tr>{% endfor %}
     <tr class="sep"><td colspan="14">Taux de traitement cumulé (traités ÷ identifiés depuis janvier)</td></tr>
-    {% for t in TAG_TYPES %}<tr><td><span class="dot" style="background:{{ t.color }}"></span>Tags {{ t.color_name|lower }}s ({{ t.label }})</td>{% for v in d.cum[t.key] %}<td>{{ (v ~ ' %') if v is not none else '' }}</td>{% endfor %}<td><b>{{ (d.cum[t.key][d.n_months-1] ~ ' %') if d.cum[t.key][d.n_months-1] is not none else '—' }}</b></td></tr>{% endfor %}
+    {% for t in TAG_TYPES %}<tr><td><span class="dot" style="background:{{ t.color }}"></span>TAGs {{ t.label }} (<span>{{ t.color_name }}</span>)</td>{% for v in d.cum[t.key] %}<td>{{ (v ~ ' %') if v is not none else '' }}</td>{% endfor %}<td><b>{{ (d.cum[t.key][d.n_months-1] ~ ' %') if d.cum[t.key][d.n_months-1] is not none else '—' }}</b></td></tr>{% endfor %}
   </table></div>
   <h4 style="margin:16px 0 4px">Évolution du taux de traitement cumulé</h4>
   {{ d.charts.treat }}
-  <div class="tbd-legend">{% for t in TAG_TYPES %}<span><i style="background:{{ t.color if t.key != 'SAFETY' else '#d9a800' }}"></i>Tags {{ t.color_name|lower }}s</span>{% endfor %}</div>
+  <div class="tbd-legend">{% for t in TAG_TYPES %}<span><i style="background:{{ t.color if t.key != 'SAFETY' else '#d9a800' }}"></i>TAGs {{ t.label }}</span>{% endfor %}</div>
 </div>
 
 {% macro kpi(title, rate, lines, src, target=None) %}

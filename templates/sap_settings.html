@@ -33,7 +33,7 @@
   <h3>Validateurs et utilisateurs SAP</h3>
   <div class="tbl-wrap"><table>
     <tr><th>Nom</th><th>Rôle</th><th>Utilisateur SAP</th><th></th></tr>
-    {% for u in chefs %}<tr><td><b>{{ u.name }}</b></td><td>{{ u.role }}</td><td>{{ u.sap_user or '— à renseigner —' }}</td>
+    {% for u in chefs %}<tr><td><b>{{ u.name }}</b></td><td>{{ u.role|t }}</td><td>{{ u.sap_user or '— à renseigner —' }}</td>
       <td><a class="btn ghost sm" href="{{ url_for('user_edit', user_id=u.id) }}">Modifier</a></td></tr>{% endfor %}
   </table></div>
   <p class="small muted">L'utilisateur SAP se renseigne dans la fiche de chaque utilisateur. Seuls les profils ayant le droit « Valider les TAGs RCM / Safety » (par défaut : chef d'équipe production) peuvent valider.</p>

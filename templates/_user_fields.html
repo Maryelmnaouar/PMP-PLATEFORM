@@ -7,7 +7,7 @@
   <div class="field"><label class="lbl">Mot de passe provisoire {{ '(laisser vide pour ne pas changer)' if u else '*' }}</label><input type="password" name="password" {{ '' if u else 'required' }}></div>
 </div>
 <div class="field" id="chef-field" style="max-width:420px"><label class="lbl">Chef d'équipe (pour un opérateur ou un technicien)</label>
-  <select name="supervisor_id" id="supervisor_id"><option value="">— Aucun —</option>{% for c in chefs %}<option value="{{ c.id }}" data-role="{{ c.role }}" {{ 'selected' if u and u.supervisor_id==c.id }}>{{ c.name }} ({{ c.role }})</option>{% endfor %}</select></div>
+  <select name="supervisor_id" id="supervisor_id"><option value="">— Aucun —</option>{% for c in chefs %}<option value="{{ c.id }}" data-role="{{ c.role|t }}" {{ 'selected' if u and u.supervisor_id==c.id }}>{{ c.name }} ({{ c.role|t }})</option>{% endfor %}</select></div>
 {% set my_plants = my_plants if my_plants is defined and my_plants is not none else ([plants[0].id] if plants|length == 1 else []) %}
 {% set my_lines = my_lines if my_lines is defined and my_lines is not none else [] %}
 <div id="scope-fields">

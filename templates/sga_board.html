@@ -24,14 +24,14 @@
   </div>
   <div class="sgab-grid">
     {% call blk('Équipe SGA', 'mix', 'MIXTE') %}
-      <ul>{% for m in d.members %}<li><b>{{ m.name }}</b> — {{ m.role }}</li>{% endfor %}</ul>
+      <ul>{% for m in d.members %}<li><b>{{ m.name }}</b> — {{ m.role|t }}</li>{% endfor %}</ul>
       {% if edit %}<textarea name="charte" placeholder="Charte d'équipe, responsabilités">{{ b.charte or '' }}</textarea>{% elif b.charte %}<div style="margin-top:6px;white-space:pre-line"><i>{{ b.charte }}</i></div>{% endif %}
     {% endcall %}
     {% call blk('Objectifs de la phase actuelle', 'man', 'MANUEL') %}
       {% if edit %}<textarea name="objectifs">{{ b.objectifs or '' }}</textarea>{% else %}<div style="margin-top:16px;white-space:pre-line">{{ b.objectifs or '— à renseigner —' }}</div>{% endif %}
     {% endcall %}
     {% call blk('Plan des activités', 'auto', 'AUTO') %}
-      <ul>{% for c in d.cls[:6] %}<li>{{ c.code }} {{ c.name }} — {{ c.n_items }} tâche(s), {{ (c.freqs or '')|replace(',', ', ')|lower }} · <b>{{ c.done }}/{{ c.planned }}</b></li>{% else %}<li>Aucune checklist</li>{% endfor %}</ul>
+      <ul>{% for c in d.cls[:6] %}<li>{{ c.code }} {{ c.name }} — {{ c.n_items }} tâche(s), {{ (c.freqs or '').split(',')|map('t')|join(', ')|lower }} · <b>{{ c.done }}/{{ c.planned }}</b></li>{% else %}<li>Aucune checklist</li>{% endfor %}</ul>
       {% if d.cls|length > 6 %}<div class="small muted">+ {{ d.cls|length - 6 }} autres</div>{% endif %}
     {% endcall %}
     {% call blk('Transfert des activités (RCM → AM)', 'auto', 'AUTO') %}

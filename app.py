@@ -22,6 +22,9 @@ from markupsafe import Markup, escape
 import sap_integration as sap
 from organes_data import ORGANES, CBGS_PLANT, RGB2_LINE, RGB2_EQUIPMENT, PET2_LINE, PET2_EQUIPMENT, UTL_LINE, UTL_EQUIPMENT
 import pg_store
+import i18n
+from flask import render_template as _flask_render_template
+from flask.templating import _render as _flask_render
 
 
 def _load_dotenv(path):
@@ -537,6 +540,14 @@ def migrate_63(conn, upgrade=False):
     conn.commit()
 
 
+def migrate_i18n(conn):
+    """Langue de l'interface choisie par chaque utilisateur (colonne ajoutée si absente)."""
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+    if "lang" not in cols:
+        conn.execute("ALTER TABLE users ADD COLUMN lang TEXT")
+    conn.commit()
+
+
 def migrate_tbd(conn):
     """Valeurs saisies du tableau de bord de suivi AM (table créée si absente, sans toucher au reste)."""
     conn.execute("""CREATE TABLE IF NOT EXISTS tbd_values(
@@ -579,6 +590,7 @@ def init_db():
             migrate_organes(conn)
             migrate_concours(conn)
             migrate_tbd(conn)
+            migrate_i18n(conn)
             conn.close()
             return
         if row and row[0] in MIGRATABLE_VERSIONS:
@@ -592,6 +604,7 @@ def init_db():
             migrate_organes(conn)
             migrate_concours(conn)
             migrate_tbd(conn)
+            migrate_i18n(conn)
             conn.execute("UPDATE meta SET value=? WHERE key='schema'", (SCHEMA_VERSION,))
             conn.commit()
             conn.close()
@@ -614,6 +627,7 @@ def init_db():
     migrate_organes(conn)
     migrate_concours(conn)
     migrate_tbd(conn)
+    migrate_i18n(conn)
     conn.commit()
     conn.close()
 
@@ -662,7 +676,7 @@ def load_user():
         if u:
             g.user = u
             g.perms = set(PERM_KEYS) if u["role"] == "Administrateur" else set(json.loads(u["permissions"] or "[]"))
-    if g.user is None and request.endpoint not in ("login", "static", "service_worker", "healthz"):
+    if g.user is None and request.endpoint not in ("login", "static", "service_worker", "healthz", "set_lang"):
         return redirect(url_for("login", next=request.path))
     if g.user is not None and g.user["must_change_password"] and request.endpoint not in (
             "account", "logout", "static", "service_worker", "healthz", "uploads"):
@@ -940,7 +954,77 @@ def inject():
         ctx["me_plants"] = ", ".join(p["name"] for p in scoped_plants()) if not is_global() else "Toutes les usines"
         ctx["nav_tasks"] = q("SELECT COUNT(*) n FROM tasks WHERE assigned_to=? AND status IN ('À réaliser','En cours') AND due_date<='" + today().isoformat() + "'",
                              (g.user["id"],), one=True)["n"]
+    ctx["LANGS"] = i18n.LANGS
+    ctx["cur_lang"] = current_lang()
+    ctx["js_i18n"] = i18n.js_dict(ctx["cur_lang"])
     return ctx
+
+
+# ---------------------------------------------------------------------------
+# Langue de l'interface (français, anglais, portugais) — les saisies des utilisateurs ne sont jamais traduites
+# ---------------------------------------------------------------------------
+i18n.ENUM.update(ROLES + STATUSES + list(TASK_OPEN) + list(TASK_DONE) + ANOMALY_TYPES + FREQUENCIES + MACHINE_STATES
+                 + [d[0] for d in DOC_TYPES] + [c[0] for c in CIL_TYPES] + [t["key"] for t in TAG_TYPES]
+                 + ["À intégrer", "Intégrée", "Demandée", "Validée", "Commandée", "Réceptionnée", "Refusée", "Self"])
+_LANG_ENVS = {}
+app.jinja_env.filters["t"] = lambda v: i18n.tr(v, current_lang()) if isinstance(v, str) else v
+
+
+def current_lang():
+    if "lang_cache" in g:
+        return g.lang_cache
+    lang = None
+    u = g.get("user")
+    if u is not None and "lang" in u.keys():
+        lang = u["lang"]
+    lang = lang if lang in i18n.LANG_CODES else session.get("lang")
+    g.lang_cache = lang if lang in i18n.LANG_CODES else i18n.DEFAULT
+    return g.lang_cache
+
+
+def _lang_env(lang):
+    env = _LANG_ENVS.get(lang)
+    if env is None:
+        env = app.jinja_env.overlay(loader=i18n.TranslatingLoader(app.jinja_env.loader, lang), cache_size=400)
+        _LANG_ENVS[lang] = env
+    return env
+
+
+def render_template(template_name_or_list, **context):
+    lang = current_lang()
+    if lang == i18n.DEFAULT:
+        return _flask_render_template(template_name_or_list, **context)
+    tpl = _lang_env(lang).get_or_select_template(template_name_or_list)
+    return _flask_render(app, tpl, context)
+
+
+@app.route("/langue/<code>")
+def set_lang(code):
+    if code in i18n.LANG_CODES:
+        session["lang"] = code
+        if g.get("user") is not None:
+            ex("UPDATE users SET lang=? WHERE id=?", (code, g.user["id"]))
+    nxt = request.referrer or url_for("home")
+    return redirect(nxt if nxt.startswith(request.host_url) or nxt.startswith("/") else url_for("home"))
+
+
+@app.after_request
+def translate_response(resp):
+    try:
+        lang = current_lang() if g.get("user") is not None or "lang" in session else i18n.DEFAULT
+    except RuntimeError:
+        return resp
+    if lang == i18n.DEFAULT or resp.direct_passthrough or resp.status_code in (301, 302, 303, 304, 307, 308):
+        return resp
+    if resp.mimetype == "text/html":
+        resp.set_data(i18n.translate_html(resp.get_data(as_text=True), lang))
+    elif resp.mimetype == "application/json":
+        try:
+            data = json.loads(resp.get_data(as_text=True))
+        except ValueError:
+            return resp
+        resp.set_data(json.dumps(i18n.translate_json(data, lang), ensure_ascii=False))
+    return resp
 
 
 @app.errorhandler(403)
@@ -973,7 +1057,10 @@ def login():
 
 @app.route("/logout")
 def logout():
+    lang = current_lang()
     session.clear()
+    if lang != i18n.DEFAULT:
+        session["lang"] = lang
     return redirect(url_for("login"))
 
 
@@ -1253,6 +1340,8 @@ def tbd_svg(labels, series, unit="", pct=False, height=230):
     n = max(len(labels), 2)
     X = lambda i: L + (W - L - R) * i / (n - 1)
     Y = lambda v: T + (H - T - B) * (1 - min(v, top) / top)
+    lang = current_lang()
+    labels = [i18n.tr(lab, lang) for lab in labels]
     out = ['<svg viewBox="0 0 %d %d" class="tbd-svg" role="img">' % (W, H)]
     for k in range(5):
         v = top * k / 4
@@ -1406,7 +1495,7 @@ def tbd_data(f, m0, opts, sgas):
 
     week_labels = ["S%d" % int(w[-2:]) for w in weeks]
     charts = {
-        "treat": tbd_svg(TBD_MONTHS, [(t["label"] + " (" + t["color_name"].lower() + ")", t["color"] if t["key"] != "SAFETY" else "#d9a800",
+        "treat": tbd_svg(TBD_MONTHS, [("TAGs " + t["label"], t["color"] if t["key"] != "SAFETY" else "#d9a800",
                                        cum[t["key"]], False) for t in TAG_TYPES], pct=True),
         "mtbf": tbd_svg(TBD_MONTHS[:n_months], [(r["eq"], TBD_COLORS[i % len(TBD_COLORS)], r["vals"], False) for i, r in enumerate(mtbf_rows)],
                         unit=" h") if mtbf_rows else None,
@@ -1481,7 +1570,7 @@ def tbd_input():
             n += put("mtbf", e["id"], period, request.form.get("mtbf__%d" % e["id"]))
             for w in weeks:
                 n += put("ci_time", e["id"], w, request.form.get("ci__%d__%s" % (e["id"], w)))
-        flash("%d valeur(s) enregistrée(s) pour %s · %s." % (n, sga["name"], TBD_MONTHS[m0.month - 1] + " " + str(m0.year)), "success")
+        flash("%d valeur(s) enregistrée(s) pour %s · %s." % (n, sga["name"], i18n.tr(TBD_MONTHS[m0.month - 1], current_lang()) + " " + str(m0.year)), "success")
         return redirect(url_for("tbd_input", plant=f["plant"], line=f["line"], sga=f["sga"], month=f["month"]))
     vals = {}
     if sga:
@@ -1491,7 +1580,7 @@ def tbd_input():
     auto = {k: round(v, 2) for k, v in tbd_ci_auto([e["id"] for e in eqs], weeks=set(weeks)).items()} if eqs else {}
     opts.pop("equipment")
     return render_template("tbd_input.html", f=f, sga=sga, eqs=eqs, weeks=weeks, vals=vals, auto=auto, period=period,
-                           metrics=TBD_SGA_METRICS, month_label=TBD_MONTHS[m0.month - 1] + " " + str(m0.year), tbd_num=tbd_num, **opts)
+                           metrics=TBD_SGA_METRICS, month_label=i18n.tr(TBD_MONTHS[m0.month - 1], current_lang()) + " " + str(m0.year), tbd_num=tbd_num, **opts)
 
 
 # ---------------------------------------------------------------------------
@@ -4139,6 +4228,7 @@ def api_sgas():
 SAP = sap.register(app, dict(q=q, ex=ex, now=now, can=can, is_admin=is_admin, require=require, load_tag=load_tag,
                              chef_roles=CHEF_ROLES, team_ids=lambda u: [m["id"] for m in team_members(u)] if u["role"] in CHEF_ROLES else [],
                              scope_sga_ids=scope_sga_ids, in_clause=in_clause, line_ids=allowed_line_ids))
+sap.render_template = render_template
 
 @app.after_request
 def persist_changes(resp):

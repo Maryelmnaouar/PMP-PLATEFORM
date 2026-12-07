@@ -20,18 +20,18 @@
     <div>
       <div class="col-head" style="background:{{ tt.head }};color:{{ tt.text }}">{{ tt.label }}</div>
       {% if can('tags_create') %}
-      <a class="blank" style="margin-top:10px;border-color:{{ tt.color }}" href="{{ url_for('tag_new', type=tt.key, equipment_id=f.equipment) }}">+ Étiquette {{ tt.label }} vierge<small>({{ tt.color_name|lower }}) — Lancer un TAG</small></a>
+      <a class="blank" style="margin-top:10px;border-color:{{ tt.color }}" href="{{ url_for('tag_new', type=tt.key, equipment_id=f.equipment) }}">+ Étiquette {{ tt.label }} vierge<small>({{ tt.color_name|t|lower }}) — Lancer un TAG</small></a>
       {% endif %}
       {% for s in STATUSES %}
       <div style="margin-top:12px">
-        <div class="lvl-label"><span>{{ STATUS_INFO[s].board }}</span><span class="pill" style="background:{{ STATUS_INFO[s].color }};color:{{ STATUS_INFO[s].text }}">{{ board[tt.key][s]|length }}</span></div>
+        <div class="lvl-label"><span>{{ STATUS_INFO[s].board|t }}</span><span class="pill" style="background:{{ STATUS_INFO[s].color }};color:{{ STATUS_INFO[s].text }}">{{ board[tt.key][s]|length }}</span></div>
         <div class="zone" data-type="{{ tt.key }}" data-status="{{ s }}">
           {% for t in board[tt.key][s] %}
           <div class="tagcard tc-{{ t.type }}" draggable="{{ 'true' if (is_admin() or can('tags_all') or can('tags_move')) else 'false' }}" data-id="{{ t.id }}" data-type="{{ t.type }}" data-status="{{ t.status }}" data-code="{{ t.tag_code }}" data-sap="{{ '1' if t.type in SAP_TYPES else '0' }}" data-notif="{{ t.sap_notif or '' }}" data-ot="{{ t.ot_number or '' }}" data-treated="{{ t.treated_by or '' }}" ondblclick="location='{{ url_for('tag_detail', tag_id=t.id) }}'">
             <div class="row" style="justify-content:space-between"><b style="margin:6px 0 0">{{ t.tag_code }}</b><a href="{{ url_for('tag_detail', tag_id=t.id) }}" style="font-size:11px;text-decoration:underline">ouvrir</a></div>
             <div>{{ t.description[:70] }}{{ '…' if t.description|length > 70 }}</div>
             <div class="meta">{{ t.eq_name|short }}{% if t.organe %} · {{ t.organe }}{% endif %}</div>
-            <div class="meta">{{ t.anomaly_type }} · {{ t.created_at|d }}{% if t.treated_name %} · {{ t.treated_name }}{% endif %}</div>
+            <div class="meta">{{ t.anomaly_type|t }} · {{ t.created_at|d }}{% if t.treated_name %} · {{ t.treated_name }}{% endif %}</div>
             {% if t.sap_notif %}<div class="sap-chip">Avis {{ t.sap_notif }}{% if t.ot_number %} · OT {{ t.ot_number }}{% endif %}</div>{% elif t.type in SAP_TYPES %}<div class="sap-chip wait">🔒 À valider par le chef d'équipe production (avis SAP)</div>{% endif %}
           </div>
           {% endfor %}
@@ -49,7 +49,7 @@
   <h3>Passer <span class="tagref"></span> en cours de traitement</h3>
   <form method="post">
     <input type="hidden" name="to" value="En cours">
-    <div class="field"><label class="lbl">Anomalie traitée par *</label><select name="treated_by" required><option value="">— Choisir —</option>{% for u in users %}<option value="{{ u.id }}">{{ u.name }} ({{ u.role }})</option>{% endfor %}</select></div>
+    <div class="field"><label class="lbl">Anomalie traitée par *</label><select name="treated_by" required><option value="">— Choisir —</option>{% for u in users %}<option value="{{ u.id }}">{{ u.name }} ({{ u.role|t }})</option>{% endfor %}</select></div>
     <div class="field only-sap"><label class="lbl">N° d'OT (si déjà créé)</label><input type="text" name="ot_number" inputmode="numeric"></div>
     <p class="small muted">La date de début de traitement est enregistrée automatiquement.</p>
     <div class="row"><button class="btn">Valider</button><button type="button" class="btn grey" onclick="closeModal('modal-encours')">Annuler</button></div>
@@ -59,7 +59,7 @@
   <h3>Passer <span class="tagref"></span> en « Traité »</h3>
   <form method="post">
     <input type="hidden" name="to" value="Traité">
-    <div class="field"><label class="lbl">Anomalie traitée par *</label><select name="treated_by" required><option value="">— Choisir —</option>{% for u in users %}<option value="{{ u.id }}">{{ u.name }} ({{ u.role }})</option>{% endfor %}</select></div>
+    <div class="field"><label class="lbl">Anomalie traitée par *</label><select name="treated_by" required><option value="">— Choisir —</option>{% for u in users %}<option value="{{ u.id }}">{{ u.name }} ({{ u.role|t }})</option>{% endfor %}</select></div>
     <div class="field only-sap"><label class="lbl">N° d'OT *</label><input type="text" name="ot_number" inputmode="numeric"></div>
     <div class="row"><button class="btn green">Valider</button><button type="button" class="btn grey" onclick="closeModal('modal-traite')">Annuler</button></div>
   </form>

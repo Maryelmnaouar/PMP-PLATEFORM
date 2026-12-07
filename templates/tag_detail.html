@@ -19,13 +19,13 @@
       <div class="row">
         {% for s in targets %}
           {% if s == 'En cours' %}
-            <button class="btn" style="background:{{ STATUS_INFO[s].color }}" onclick="openModal('modal-encours')">→ {{ STATUS_INFO[s].board }}</button>
+            <button class="btn" style="background:{{ STATUS_INFO[s].color }}" onclick="openModal('modal-encours')">→ {{ STATUS_INFO[s].board|t }}</button>
           {% elif s == 'Traité' %}
-            <button class="btn" style="background:{{ STATUS_INFO[s].color }};color:{{ STATUS_INFO[s].text }}" onclick="openModal('modal-traite')">{{ '↑' if STATUSES.index(s) < STATUSES.index(t.status) else '→' }} {{ STATUS_INFO[s].board }}</button>
+            <button class="btn" style="background:{{ STATUS_INFO[s].color }};color:{{ STATUS_INFO[s].text }}" onclick="openModal('modal-traite')">{{ '↑' if STATUSES.index(s) < STATUSES.index(t.status) else '→' }} {{ STATUS_INFO[s].board|t }}</button>
           {% elif s == 'Contre-mesure' %}
-            <a class="btn" style="background:{{ STATUS_INFO[s].color }}" href="{{ url_for('tag_countermeasure', tag_id=t.id) }}">→ {{ STATUS_INFO[s].board }}</a>
+            <a class="btn" style="background:{{ STATUS_INFO[s].color }}" href="{{ url_for('tag_countermeasure', tag_id=t.id) }}">→ {{ STATUS_INFO[s].board|t }}</a>
           {% else %}
-            <form class="inline" method="post" action="{{ url_for('tag_move', tag_id=t.id) }}"><input type="hidden" name="to" value="{{ s }}"><button class="btn" style="background:{{ STATUS_INFO[s].color }};color:{{ STATUS_INFO[s].text }}">{{ '↑' if STATUSES.index(s) < STATUSES.index(t.status) else '→' }} {{ STATUS_INFO[s].board }}</button></form>
+            <form class="inline" method="post" action="{{ url_for('tag_move', tag_id=t.id) }}"><input type="hidden" name="to" value="{{ s }}"><button class="btn" style="background:{{ STATUS_INFO[s].color }};color:{{ STATUS_INFO[s].text }}">{{ '↑' if STATUSES.index(s) < STATUSES.index(t.status) else '→' }} {{ STATUS_INFO[s].board|t }}</button></form>
           {% endif %}
         {% endfor %}
       </div>
@@ -54,7 +54,7 @@
     <div class="card">
       <h3>Détails</h3>
       <div class="tbl-wrap"><table>
-        <tr><td class="muted">Type d'étiquette</td><td>{{ type_pill(t.type) }}</td><td class="muted">Type d'anomalie</td><td><b>{{ t.anomaly_type }}</b></td></tr>
+        <tr><td class="muted">Type d'étiquette</td><td>{{ type_pill(t.type) }}</td><td class="muted">Type d'anomalie</td><td><b>{{ t.anomaly_type|t }}</b></td></tr>
         <tr><td class="muted">Machine</td><td>{{ t.eq_ref }} · {{ t.eq_name|short }}</td><td class="muted">Organe</td><td>{{ t.organe or '—' }}</td></tr>
         <tr><td class="muted">Découverte par</td><td>{{ t.observed_name or '—' }}</td><td class="muted">Date d'observation</td><td>{{ t.observed_at|d }}</td></tr>
         <tr><td class="muted">Traitée par</td><td>{{ t.treated_name or '—' }}</td>{% if is_sap %}<td class="muted">Avis / OT</td><td>{{ t.sap_notif or '—' }} / {{ t.ot_number or '—' }}</td>{% else %}<td></td><td></td>{% endif %}</tr>
@@ -108,7 +108,7 @@
   <h3>Passer {{ t.tag_code }} en cours de traitement</h3>
   <form method="post" action="{{ url_for('tag_move', tag_id=t.id) }}">
     <input type="hidden" name="to" value="En cours">
-    <div class="field"><label class="lbl">Anomalie traitée par *</label><select name="treated_by" required><option value="">— Choisir —</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id==t.treated_by }}>{{ u.name }} ({{ u.role }})</option>{% endfor %}</select></div>
+    <div class="field"><label class="lbl">Anomalie traitée par *</label><select name="treated_by" required><option value="">— Choisir —</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id==t.treated_by }}>{{ u.name }} ({{ u.role|t }})</option>{% endfor %}</select></div>
     {% if is_sap %}<div class="field"><label class="lbl">N° d'OT (si déjà créé)</label><input type="text" name="ot_number" value="{{ t.ot_number or '' }}" inputmode="numeric"></div>{% endif %}
     <div class="row"><button class="btn">Valider</button><button type="button" class="btn grey" onclick="closeModal('modal-encours')">Annuler</button></div>
   </form>
@@ -117,7 +117,7 @@
   <h3>Passer {{ t.tag_code }} en « Traité »</h3>
   <form method="post" action="{{ url_for('tag_move', tag_id=t.id) }}">
     <input type="hidden" name="to" value="Traité">
-    <div class="field"><label class="lbl">Anomalie traitée par *</label><select name="treated_by" required><option value="">— Choisir —</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id==t.treated_by }}>{{ u.name }} ({{ u.role }})</option>{% endfor %}</select></div>
+    <div class="field"><label class="lbl">Anomalie traitée par *</label><select name="treated_by" required><option value="">— Choisir —</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id==t.treated_by }}>{{ u.name }} ({{ u.role|t }})</option>{% endfor %}</select></div>
     {% if is_sap %}<div class="field"><label class="lbl">N° d'OT *</label><input type="text" name="ot_number" value="{{ t.ot_number or '' }}" required inputmode="numeric"></div>{% endif %}
     <div class="row"><button class="btn green">Valider</button><button type="button" class="btn grey" onclick="closeModal('modal-traite')">Annuler</button></div>
   </form>

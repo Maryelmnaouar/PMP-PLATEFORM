@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_ui.html" import status_pill, type_pill, task_pill with context %}
 {% block title %}Accueil{% endblock %}
-{% block heading %}Tableau de bord — {{ me.role }}{% endblock %}
+{% block heading %}Tableau de bord — {{ me.role|t }}{% endblock %}
 {% block subheading %}Bonjour {{ me.name.split(' ')[0] }} ! Vos tâches du jour et vos TAGs · {{ me_sgas }}{% endblock %}
 {% block content %}
 <div class="grid g4" style="margin-bottom:16px">

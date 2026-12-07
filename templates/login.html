@@ -19,6 +19,7 @@
   </div>
   <div class="login-box">
     <img class="login-logo" src="{{ url_for('static', filename='img/logo-ecbc.png') }}" alt="Equatorial Coca-Cola Bottling Company">
+    <div class="lang-switch login-lang">{% for code, label in LANGS %}<a href="{{ url_for('set_lang', code=code) }}" class="{{ 'on' if cur_lang == code }}" title="{{ label }}">{{ label }}</a>{% endfor %}</div>
     <h2 style="margin-bottom:6px">Connexion</h2>
     <p class="muted small" style="margin-top:0">Accès réservé aux utilisateurs de la plateforme.</p>
     {% with msgs = get_flashed_messages(with_categories=true) %}{% for c, m in msgs %}<div class="flash {{ c }}">{{ m }}</div>{% endfor %}{% endwith %}
@@ -29,5 +30,6 @@
     </form>
   </div>
 </div>
+<script>window.I18N = {{ js_i18n|tojson }};</script>
 <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body></html>
