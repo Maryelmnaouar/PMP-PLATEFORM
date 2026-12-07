@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Saisie suivi AM{% endblock %}
+{% block heading %}Saisie du tableau de bord de suivi AM{% endblock %}
+{% block subheading %}{% if sga %}{{ sga.name }} · {{ sga.line_name }} · {{ month_label }}{% else %}Choisissez une SGA et un mois{% endif %}{% endblock %}
+{% block content %}
+<form class="filters" method="get">
+  <div class="field"><label class="lbl">Usine</label><select name="plant" onchange="this.form.submit()"><option value="">Toutes</option>{% for p in plants %}<option value="{{ p.id }}" {{ 'selected' if f.plant==p.id|string }}>{{ p.name }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="lbl">Ligne</label><select name="line" onchange="this.form.submit()"><option value="">Toutes</option>{% for l in lines %}<option value="{{ l.id }}" {{ 'selected' if f.line==l.id|string }}>{{ l.name }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="lbl">SGA *</label><select name="sga" onchange="this.form.submit()"><option value="">— Choisir —</option>{% for s in sgas %}<option value="{{ s.id }}" {{ 'selected' if f.sga==s.id|string }}>{{ s.name }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="lbl">Mois</label><input type="month" name="month" value="{{ f.month }}" onchange="this.form.submit()"></div>
+  <a class="btn grey" href="{{ url_for('tbd', plant=f.plant, line=f.line, sga=f.sga, month=f.month) }}">← Retour au tableau de bord</a>
+</form>
+{% if not sga %}
+  <div class="card"><p class="muted">Les données se saisissent par SGA : choisissez une SGA ci-dessus.</p></div>
+{% else %}
+<form method="post">
+  {% for k in ('plant','line','sga','month') %}<input type="hidden" name="{{ k }}" value="{{ f[k] }}">{% endfor %}
+  <div class="card">
+    <h3>Données de la SGA à fin {{ month_label|lower }}</h3>
+    <p class="small muted">Valeur cumulée à la fin du mois. Laisser vide pour effacer. Le tableau de bord reprend la dernière valeur saisie.</p>
+    <div class="grid g4" style="align-items:end">
+      {% for key, label in metrics %}
+      <div class="field"><label class="lbl">{{ label }}</label><input type="number" step="any" min="0" inputmode="decimal" name="sga__{{ key }}" value="{{ vals.get((key, 0, period), '') }}"></div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <h3>Par machine</h3>
+    <p class="small muted">MTBF du mois en heures. Temps C.I par semaine en heures : le chiffre grisé est celui calculé par la plateforme (temps réel des tâches C / I) ; une saisie le remplace.</p>
+    {% if eqs %}
+    <div class="tbl-wrap"><table>
+      <tr><th>Machine</th><th>MTBF (h)<br><span class="small muted">{{ month_label }}</span></th>{% for w in weeks %}<th>Temps C.I (h)<br><span class="small muted">S{{ w[-2:]|int }}</span></th>{% endfor %}</tr>
+      {% for e in eqs %}
+      <tr><td><b>{{ e.name|short }}</b>{% if e.sap_code %}<div class="small muted">{{ e.sap_code }}</div>{% endif %}</td>
+        <td><input type="number" step="any" min="0" inputmode="decimal" style="width:90px" name="mtbf__{{ e.id }}" value="{{ vals.get(('mtbf', e.id, period), '') }}"></td>
+        {% for w in weeks %}<td><input type="number" step="any" min="0" inputmode="decimal" style="width:80px" name="ci__{{ e.id }}__{{ w }}" value="{{ vals.get(('ci_time', e.id, w), '') }}" placeholder="{{ tbd_num(auto.get((e.id, w))) }}"></td>{% endfor %}
+      </tr>
+      {% endfor %}
+    </table></div>
+    {% else %}<p class="muted small">Aucune machine rattachée à cette SGA.</p>{% endif %}
+  </div>
+  <button class="btn green big">Enregistrer</button>
+</form>
+{% endif %}
+{% endblock %}

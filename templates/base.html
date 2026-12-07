@@ -33,6 +33,7 @@
     <a class="nav {{ 'on' if ep.startswith('audit') }}" href="{{ url_for('audits') }}">Audits AM</a>
     {% if can('pdr_view') %}<a class="nav {{ 'on' if ep=='pdr' }}" href="{{ url_for('pdr') }}">Gestion PDR</a>{% endif %}
     {% if can('dashboard_global') or me.role in ("Chef d'équipe Production","Chef d'équipe Maintenance","Leader SGA") %}<a class="nav {{ 'on' if ep=='dashboard' }}" href="{{ url_for('dashboard') }}">Tableau de bord</a>{% endif %}
+    {% if can('tbd_view') or can('tbd_edit') %}<a class="nav {{ 'on' if ep.startswith('tbd') }}" href="{{ url_for('tbd') }}">Suivi AM (TBD)</a>{% endif %}
     {% if can('settings') %}
     <div class="navt">ADMINISTRATION</div>
     <a class="nav {{ 'on' if ep.startswith('settings') }}" href="{{ url_for('settings') }}">Paramètres</a>

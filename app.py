@@ -6,6 +6,7 @@ Local : python app.py   ·   Production : gunicorn app:app
 """
 import os
 import json
+import math
 import random
 import sqlite3
 import datetime as dt
@@ -16,6 +17,7 @@ from flask import (Flask, render_template, request, redirect, url_for, flash,
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 from werkzeug.middleware.proxy_fix import ProxyFix
+from markupsafe import Markup, escape
 
 import sap_integration as sap
 from organes_data import ORGANES, CBGS_PLANT, RGB2_LINE, RGB2_EQUIPMENT, PET2_LINE, PET2_EQUIPMENT, UTL_LINE, UTL_EQUIPMENT
@@ -134,6 +136,8 @@ PERMS = [
     ("docs_manage", "Gérer la documentation"),
     ("sga_board_edit", "Modifier le tableau SGA"),
     ("dashboard_global", "Tableau de bord global (périmètre)"),
+    ("tbd_view", "Voir le tableau de bord de suivi AM"),
+    ("tbd_edit", "Saisir les données du tableau de bord de suivi AM"),
     ("audit_self", "Réaliser un self audit"),
     ("audit_pm", "Réaliser un audit Plant Manager"),
     ("audit_oe", "Réaliser un audit Groupe OE"),
@@ -533,6 +537,15 @@ def migrate_63(conn, upgrade=False):
     conn.commit()
 
 
+def migrate_tbd(conn):
+    """Valeurs saisies du tableau de bord de suivi AM (table créée si absente, sans toucher au reste)."""
+    conn.execute("""CREATE TABLE IF NOT EXISTS tbd_values(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, metric TEXT NOT NULL, sga_id INTEGER NOT NULL REFERENCES sga(id) ON DELETE CASCADE,
+        equipment_id INTEGER NOT NULL DEFAULT 0, period TEXT NOT NULL, value REAL, updated_by INTEGER, updated_at TEXT,
+        UNIQUE(metric, sga_id, equipment_id, period))""")
+    conn.commit()
+
+
 def migrate_concours(conn):
     """Concours de nom de l'application (tables créées si absentes, sans toucher au reste)."""
     conn.executescript("""
@@ -565,6 +578,7 @@ def init_db():
             migrate_photo_archive(conn)
             migrate_organes(conn)
             migrate_concours(conn)
+            migrate_tbd(conn)
             conn.close()
             return
         if row and row[0] in MIGRATABLE_VERSIONS:
@@ -577,6 +591,7 @@ def init_db():
             migrate_photo_archive(conn)
             migrate_organes(conn)
             migrate_concours(conn)
+            migrate_tbd(conn)
             conn.execute("UPDATE meta SET value=? WHERE key='schema'", (SCHEMA_VERSION,))
             conn.commit()
             conn.close()
@@ -598,6 +613,7 @@ def init_db():
     migrate_photo_archive(conn)
     migrate_organes(conn)
     migrate_concours(conn)
+    migrate_tbd(conn)
     conn.commit()
     conn.close()
 
@@ -1183,6 +1199,301 @@ def dashboard(home=False):
     to_validate = SAP["pending_validation"](g.user) if (home and can("tag_validate")) else []
     return render_template("dashboard.html", to_validate=to_validate, d=data, f=f, users=filter_people(users, f),
                            chefs=filter_people(chefs, f), is_home=home, **opts)
+
+
+# ---------------------------------------------------------------------------
+# Tableau de bord de suivi AM (accès donné par l'administrateur)
+# ---------------------------------------------------------------------------
+TBD_SGA_METRICS = [
+    ("principes_etablis", "Principes de fonctionnement établis par les opérateurs"),
+    ("principes_objectif", "Objectif : principes de fonctionnement"),
+    ("soc_carto", "SOC cartographiés (tableau SGA)"),
+    ("htr_carto", "HTR cartographiés (tableau SGA)"),
+]
+TBD_MONTHS = ["Janv.", "Févr.", "Mars", "Avr.", "Mai", "Juin", "Juil.", "Août", "Sept.", "Oct.", "Nov.", "Déc."]
+TBD_COLORS = ["#1687e8", "#d71920", "#17a45a", "#f08a00", "#6b4fd8", "#0d1f4f", "#00a3a3", "#b5179e", "#7a8b00", "#8a4b00"]
+SOC_TYPE, HTR_TYPE = SOC_HTR_TYPES
+
+
+def tbd_month(s):
+    try:
+        y, m = (int(x) for x in (s or "").split("-")[:2])
+        return dt.date(y, m, 1)
+    except (ValueError, TypeError):
+        d = today()
+        return dt.date(d.year, d.month, 1)
+
+
+def tbd_month_end(m0):
+    return (m0.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)
+
+
+def tbd_week_key(d):
+    y, w, _ = d.isocalendar()
+    return "%d-W%02d" % (y, w)
+
+
+def tbd_rate(a, b):
+    return round(100.0 * a / b) if b else None
+
+
+def tbd_num(v):
+    if v is None:
+        return ""
+    return ("%.2f" % v).rstrip("0").rstrip(".")
+
+
+def tbd_svg(labels, series, unit="", pct=False, height=230):
+    """Courbes simples en SVG : series = [(nom, couleur, [valeurs ou None], épais)]."""
+    W, H, L, R, T, B = 900, height, 46, 12, 12, 28
+    vals = [v for _, _, vs, _ in series for v in vs if v is not None]
+    top = 100.0
+    if not pct:
+        raw = max(vals) if vals and max(vals) > 0 else 1.0
+        mag = 10 ** math.floor(math.log10(raw))
+        top = next(m * mag for m in (1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10) if m * mag >= raw)
+    n = max(len(labels), 2)
+    X = lambda i: L + (W - L - R) * i / (n - 1)
+    Y = lambda v: T + (H - T - B) * (1 - min(v, top) / top)
+    out = ['<svg viewBox="0 0 %d %d" class="tbd-svg" role="img">' % (W, H)]
+    for k in range(5):
+        v = top * k / 4
+        y = Y(v)
+        out.append('<line x1="%d" x2="%d" y1="%.1f" y2="%.1f" stroke="#e6eaee"/>' % (L, W - R, y, y))
+        out.append('<text x="%d" y="%.1f" text-anchor="end" font-size="11" fill="#6b7480">%s%s</text>'
+                   % (L - 6, y + 4, tbd_num(round(v, 2)), "%" if pct else ""))
+    step = max(1, len(labels) // 13 + (1 if len(labels) % 13 else 0)) if len(labels) > 13 else 1
+    for i, lab in enumerate(labels):
+        if i % step == 0:
+            out.append('<text x="%.1f" y="%d" text-anchor="middle" font-size="11" fill="#6b7480">%s</text>' % (X(i), H - 8, escape(lab)))
+    for name, color, vs, bold in series:
+        seg = []
+        for i, v in enumerate(vs + [None]):
+            if v is not None:
+                seg.append((X(i), Y(v), v))
+            elif seg:
+                if len(seg) > 1:
+                    out.append('<polyline fill="none" stroke="%s" stroke-width="%s" points="%s"/>'
+                               % (color, 3 if bold else 2, " ".join("%.1f,%.1f" % (x, y) for x, y, _ in seg)))
+                seg = []
+        for i, v in enumerate(vs):
+            if v is not None:
+                out.append('<circle cx="%.1f" cy="%.1f" r="%s" fill="%s"><title>%s · %s : %s%s</title></circle>'
+                           % (X(i), Y(v), 4 if bold else 3, color, escape(name), escape(labels[i]), tbd_num(v), unit))
+    out.append("</svg>")
+    return Markup("".join(out))
+
+
+def tbd_latest(metric, sga_ids, until, since="0000-00"):
+    total = None
+    for sid in sga_ids:
+        r = q("SELECT value FROM tbd_values WHERE metric=? AND sga_id=? AND equipment_id=0 AND period<=? AND period>=? "
+              "AND value IS NOT NULL ORDER BY period DESC LIMIT 1", (metric, sid, until, since), one=True)
+        if r:
+            total = (total or 0) + r["value"]
+    return total
+
+
+def tbd_ci_auto(eq_ids, year=None, weeks=None):
+    """Temps réel des tâches CILT contenant au moins un point C ou I, en heures, par machine et semaine ISO."""
+    out = {}
+    if not eq_ids:
+        return out
+    ec, ea = in_clause("c.equipment_id", eq_ids)
+    rows = q("""SELECT c.equipment_id eq, COALESCE(k.completed_at, k.due_date) d, k.duration_min FROM tasks k
+                JOIN checklists c ON c.id=k.checklist_id WHERE """ + ec + """ AND k.status IN ('Réalisée','Confirmée')
+                AND k.duration_min IS NOT NULL AND EXISTS(SELECT 1 FROM task_items ti WHERE ti.task_id=k.id AND ti.cil_type IN ('C','I'))""", ea)
+    for r in rows:
+        try:
+            d = dt.date.fromisoformat((r["d"] or "")[:10])
+        except ValueError:
+            continue
+        key = tbd_week_key(d)
+        if (year and not key.startswith("%d-" % year)) or (weeks and key not in weeks):
+            continue
+        out[(r["eq"], key)] = out.get((r["eq"], key), 0) + r["duration_min"] / 60.0
+    return out
+
+
+def tbd_filters():
+    f = {k: request.args.get(k, "") for k in ("plant", "line", "sga", "month")}
+    m0 = tbd_month(f["month"])
+    f["month"] = m0.strftime("%Y-%m")
+    opts = filter_options(f)
+    sgas = [s for s in opts["sgas"] if not f["sga"] or str(s["id"]) == f["sga"]]
+    if f["sga"] and not sgas:
+        f["sga"] = ""
+        opts = filter_options(f)
+        sgas = opts["sgas"]
+    return f, m0, opts, sgas
+
+
+def tbd_data(f, m0, opts, sgas):
+    year, cur = m0.year, m0.strftime("%Y-%m")
+    first = "%d-01" % year
+    n_months = m0.month
+    months = ["%d-%02d" % (year, i) for i in range(1, 13)]
+    equipment = opts["equipment"]
+    eq_ids = [e["id"] for e in equipment]
+    sga_ids = [s["id"] for s in sgas]
+    ec, ea = in_clause("t.equipment_id", eq_ids)
+    tags = q("SELECT t.type, t.status, t.anomaly_type, substr(t.created_at,1,7) cm, substr(t.resolved_at,1,7) rm FROM tags t WHERE "
+             + ec + " AND (substr(t.created_at,1,4)=? OR substr(t.resolved_at,1,4)=?)", ea + [str(year), str(year)])
+    ident = {t["key"]: [0] * 12 for t in TAG_TYPES}
+    treat = {t["key"]: [0] * 12 for t in TAG_TYPES}
+    soc = htr = 0
+    for t in tags:
+        if t["type"] not in ident:
+            continue
+        if t["cm"] and t["cm"][:4] == str(year):
+            ident[t["type"]][int(t["cm"][5:7]) - 1] += 1
+            if t["cm"] <= cur:
+                soc += t["anomaly_type"] == SOC_TYPE
+                htr += t["anomaly_type"] == HTR_TYPE
+        if t["status"] in ("Traité", "Contre-mesure") and t["rm"] and t["rm"][:4] == str(year):
+            treat[t["type"]][int(t["rm"][5:7]) - 1] += 1
+    cum = {}
+    for k in ident:
+        cum[k] = [tbd_rate(sum(treat[k][:i + 1]), sum(ident[k][:i + 1])) if i < n_months else None for i in range(12)]
+    tot_ident = sum(sum(v[:n_months]) for v in ident.values())
+    tot_treat = sum(sum(v[:n_months]) for v in treat.values())
+    am_treat = sum(treat["AM"][:n_months])
+
+    # checklists : points C / I définis, exécutés et conformes (tâches échues de l'année jusqu'au mois choisi)
+    cc, ca = in_clause("c.equipment_id", eq_ids)
+    defined = {r["cil_type"]: r["n"] for r in q("SELECT ci.cil_type, COUNT(*) n FROM checklist_items ci JOIN checklists c ON c.id=ci.checklist_id "
+                                                 "WHERE c.active=1 AND ci.cil_type IN ('C','I') AND " + cc + " GROUP BY ci.cil_type", ca)}
+    last_day = min(tbd_month_end(m0), today()).isoformat()
+    exe = {r["cil_type"]: r for r in q("""SELECT ti.cil_type, COUNT(*) planned,
+            SUM(CASE WHEN ti.ok IS NOT NULL AND k.status IN ('Réalisée','Confirmée') THEN 1 ELSE 0 END) executed,
+            SUM(CASE WHEN ti.ok=1 AND k.status IN ('Réalisée','Confirmée') THEN 1 ELSE 0 END) conform
+            FROM task_items ti JOIN tasks k ON k.id=ti.task_id JOIN checklists c ON c.id=k.checklist_id
+            WHERE ti.cil_type IN ('C','I') AND """ + cc + " AND k.due_date>=? AND k.due_date<=? GROUP BY ti.cil_type",
+                                         ca + ["%d-01-01" % year, last_day])}
+    cil = {}
+    for k in ("C", "I"):
+        r = exe.get(k)
+        p, e_, c_ = (r["planned"], r["executed"] or 0, r["conform"] or 0) if r else (0, 0, 0)
+        cil[k] = {"planned": p, "executed": e_, "conform": c_, "exec_rate": tbd_rate(e_, p), "conf_rate": tbd_rate(c_, e_)}
+
+    # saisies manuelles
+    principes = tbd_latest("principes_etablis", sga_ids, cur)
+    objectif = tbd_latest("principes_objectif", sga_ids, cur)
+    soc_carto = tbd_latest("soc_carto", sga_ids, cur, first)
+    htr_carto = tbd_latest("htr_carto", sga_ids, cur, first)
+
+    # MTBF par machine et par mois (saisie)
+    vc, va = in_clause("equipment_id", eq_ids)
+    mt = {}
+    for r in q("SELECT equipment_id, period, value FROM tbd_values WHERE metric='mtbf' AND " + vc + " AND period>=? AND period<=?",
+               va + [first, cur]):
+        mt.setdefault(r["equipment_id"], [None] * 12)[int(r["period"][5:7]) - 1] = r["value"]
+    eq_name = {e["id"]: e["name"] for e in equipment}
+    mtbf_rows = [{"eq": eq_name[i], "vals": v[:n_months]} for i, v in sorted(mt.items(), key=lambda kv: eq_name.get(kv[0], ""))
+                 if i in eq_name]
+
+    # temps C.I par machine et par semaine (plateforme, remplacé par la saisie s'il y en a une)
+    week_end = tbd_week_key(tbd_month_end(m0))
+    n_weeks = int(week_end[-2:]) if week_end.startswith(str(year)) else 52
+    weeks = ["%d-W%02d" % (year, i) for i in range(1, n_weeks + 1)]
+    ci = {(k[0], k[1]): (v, "auto") for k, v in tbd_ci_auto(eq_ids, year).items() if k[1] in weeks}
+    for r in q("SELECT equipment_id, period, value FROM tbd_values WHERE metric='ci_time' AND " + vc + " AND period>=? AND period<=?",
+               va + [weeks[0], weeks[-1]]):
+        if r["value"] is not None:
+            ci[(r["equipment_id"], r["period"])] = (r["value"], "man")
+    ci_eq = sorted({k[0] for k in ci if k[0] in eq_name}, key=lambda i: eq_name[i])
+    ci_rows = [{"eq": eq_name[i], "vals": [ci.get((i, w)) for w in weeks]} for i in ci_eq]
+    ci_total = [round(sum(ci[(i, w)][0] for i in ci_eq if (i, w) in ci), 2) if any((i, w) in ci for i in ci_eq) else None for w in weeks]
+
+    week_labels = ["S%d" % int(w[-2:]) for w in weeks]
+    charts = {
+        "treat": tbd_svg(TBD_MONTHS, [(t["label"] + " (" + t["color_name"].lower() + ")", t["color"] if t["key"] != "SAFETY" else "#d9a800",
+                                       cum[t["key"]], False) for t in TAG_TYPES], pct=True),
+        "mtbf": tbd_svg(TBD_MONTHS[:n_months], [(r["eq"], TBD_COLORS[i % len(TBD_COLORS)], r["vals"], False) for i, r in enumerate(mtbf_rows)],
+                        unit=" h") if mtbf_rows else None,
+        "ci": tbd_svg(week_labels, [(r["eq"], TBD_COLORS[i % len(TBD_COLORS)], [v[0] if v else None for v in r["vals"]], False)
+                                    for i, r in enumerate(ci_rows)] + [("Total", "#17202b", ci_total, True)], unit=" h") if ci_rows else None,
+    }
+    sga_one = sgas[0] if f["sga"] and sgas else None
+    return dict(year=year, cur=cur, n_months=n_months, months=months, ident=ident, treat=treat, cum=cum,
+                tot_ident=tot_ident, tot_treat=tot_treat, am_treat=am_treat,
+                treat_rate=tbd_rate(tot_treat, tot_ident), am_rate=tbd_rate(am_treat, tot_treat),
+                ci_defined=defined.get("C", 0) + defined.get("I", 0), c_defined=defined.get("C", 0), i_defined=defined.get("I", 0),
+                cil=cil, principes=principes, objectif=objectif, principes_rate=tbd_rate(principes or 0, objectif) if objectif else None,
+                soc=soc, htr=htr, soc_carto=soc_carto, htr_carto=htr_carto,
+                soc_rate=tbd_rate(soc_carto or 0, soc) if soc_carto is not None else None,
+                htr_rate=tbd_rate(htr_carto or 0, htr) if htr_carto is not None else None,
+                mtbf_rows=mtbf_rows, ci_rows=ci_rows, ci_total=ci_total, week_labels=week_labels, charts=charts,
+                sga_one=sga_one, n_sgas=len(sgas))
+
+
+@app.route("/suivi-am")
+def tbd():
+    if not (can("tbd_view") or can("tbd_edit")):
+        abort(403)
+    f, m0, opts, sgas = tbd_filters()
+    d = tbd_data(f, m0, opts, sgas)
+    opts.pop("equipment")
+    return render_template("tbd.html", f=f, d=d, months_fr=TBD_MONTHS, tbd_num=tbd_num, **opts)
+
+
+@app.route("/suivi-am/saisie", methods=["GET", "POST"])
+@require("tbd_edit")
+def tbd_input():
+    src = request.form if request.method == "POST" else request.args
+    f = {k: src.get(k, "") for k in ("plant", "line", "sga", "month")}
+    m0 = tbd_month(f["month"])
+    f["month"] = m0.strftime("%Y-%m")
+    opts = filter_options(f)
+    sga = next((s for s in opts["sgas"] if str(s["id"]) == f["sga"]), None)
+    eqs = [e for e in opts["equipment"] if sga and e["sga_id"] == sga["id"]]
+    days = [m0 + dt.timedelta(days=i) for i in range(tbd_month_end(m0).day)]
+    weeks = []
+    for d in days:
+        k = tbd_week_key(d)
+        if k not in weeks:
+            weeks.append(k)
+    period = f["month"]
+    if request.method == "POST" and sga:
+        n = 0
+
+        def put(metric, eq_id, per, raw):
+            raw = (raw or "").strip().replace(",", ".")
+            old = q("SELECT value FROM tbd_values WHERE metric=? AND sga_id=? AND equipment_id=? AND period=?",
+                    (metric, sga["id"], eq_id, per), one=True)
+            if raw == "":
+                if old:
+                    ex("DELETE FROM tbd_values WHERE metric=? AND sga_id=? AND equipment_id=? AND period=?", (metric, sga["id"], eq_id, per))
+                    return 1
+                return 0
+            try:
+                v = float(raw)
+            except ValueError:
+                return 0
+            if v < 0 or v > 1e6 or (old and old["value"] == v):
+                return 0
+            ex("""INSERT INTO tbd_values(metric,sga_id,equipment_id,period,value,updated_by,updated_at) VALUES(?,?,?,?,?,?,?)
+                  ON CONFLICT(metric,sga_id,equipment_id,period) DO UPDATE SET value=excluded.value,
+                  updated_by=excluded.updated_by, updated_at=excluded.updated_at""",
+               (metric, sga["id"], eq_id, per, v, g.user["id"], now()))
+            return 1
+        for key, _ in TBD_SGA_METRICS:
+            n += put(key, 0, period, request.form.get("sga__" + key))
+        for e in eqs:
+            n += put("mtbf", e["id"], period, request.form.get("mtbf__%d" % e["id"]))
+            for w in weeks:
+                n += put("ci_time", e["id"], w, request.form.get("ci__%d__%s" % (e["id"], w)))
+        flash("%d valeur(s) enregistrée(s) pour %s · %s." % (n, sga["name"], TBD_MONTHS[m0.month - 1] + " " + str(m0.year)), "success")
+        return redirect(url_for("tbd_input", plant=f["plant"], line=f["line"], sga=f["sga"], month=f["month"]))
+    vals = {}
+    if sga:
+        for r in q("SELECT metric, equipment_id, period, value FROM tbd_values WHERE sga_id=? AND (period=? OR period IN (%s))"
+                   % ",".join("?" * len(weeks)), [sga["id"], period] + weeks):
+            vals[(r["metric"], r["equipment_id"], r["period"])] = tbd_num(r["value"])
+    auto = {k: round(v, 2) for k, v in tbd_ci_auto([e["id"] for e in eqs], weeks=set(weeks)).items()} if eqs else {}
+    opts.pop("equipment")
+    return render_template("tbd_input.html", f=f, sga=sga, eqs=eqs, weeks=weeks, vals=vals, auto=auto, period=period,
+                           metrics=TBD_SGA_METRICS, month_label=TBD_MONTHS[m0.month - 1] + " " + str(m0.year), tbd_num=tbd_num, **opts)
 
 
 # ---------------------------------------------------------------------------
@@ -3030,6 +3341,7 @@ def purge_equipment(eq_ids):
         tag_ids += _ids("SELECT id FROM tags WHERE equipment_id IN (%s)" % marks, part)
         cl_ids += _ids("SELECT id FROM checklists WHERE equipment_id IN (%s)" % marks, part)
     purge_tags(tag_ids)
+    _run_in("DELETE FROM tbd_values WHERE equipment_id IN (%s)", list(eq_ids))
     if cl_ids:
         _run_in("DELETE FROM task_items WHERE task_id IN (SELECT id FROM tasks WHERE checklist_id IN (%s))", cl_ids)
         _run_in("DELETE FROM tasks WHERE checklist_id IN (%s)", cl_ids)
@@ -3049,7 +3361,8 @@ def purge_sgas(sga_ids):
     for sql in ("UPDATE equipment SET sga_id=NULL WHERE sga_id IN (%s)", "UPDATE tags SET sga_id=NULL WHERE sga_id IN (%s)",
                 "DELETE FROM user_sga WHERE sga_id IN (%s)", "DELETE FROM sga_board WHERE sga_id IN (%s)",
                 "DELETE FROM audit_items WHERE audit_id IN (SELECT id FROM audits WHERE sga_id IN (%s))",
-                "DELETE FROM audits WHERE sga_id IN (%s)", "DELETE FROM sga WHERE id IN (%s)"):
+                "DELETE FROM audits WHERE sga_id IN (%s)", "DELETE FROM tbd_values WHERE sga_id IN (%s)",
+                "DELETE FROM sga WHERE id IN (%s)"):
         _run_in(sql, sga_ids)
 
 

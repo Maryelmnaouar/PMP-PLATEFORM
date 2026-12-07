@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Suivi AM{% endblock %}
+{% block heading %}Tableau de bord de suivi AM{% if d.sga_one %} — Étape {{ d.sga_one.am_step }} · {{ d.sga_one.name }}{% endif %}{% endblock %}
+{% block subheading %}Année {{ d.year }} jusqu'à fin {{ months_fr[d.n_months-1]|lower }} · {% if d.sga_one %}{{ d.sga_one.plant_name }} · {{ d.sga_one.line_name }}{% else %}{{ d.n_sgas }} SGA dans la sélection{% endif %}{% endblock %}
+{% block content %}
+<style>
+.tbd-svg{width:100%;height:auto;display:block}
+.tbd-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;margin-top:6px}
+.tbd-legend span{display:inline-flex;align-items:center;gap:5px}
+.tbd-legend i{width:12px;height:4px;border-radius:2px;display:inline-block}
+.tbd-tbl th,.tbd-tbl td{text-align:center;white-space:nowrap;padding:6px 8px}
+.tbd-tbl th:first-child,.tbd-tbl td:first-child{text-align:left}
+.tbd-tbl .sep td{background:#f3f5f7;font-weight:800;color:#0d1f4f;text-align:left}
+.tbd-tbl td.off{color:#b7bec6}
+.tbd-kpi{border:1px solid var(--line);border-radius:12px;padding:14px;background:#fff}
+.tbd-kpi h4{margin:0 0 4px;font-size:13px;color:#0d1f4f}
+.tbd-kpi .big{font-size:30px;font-weight:800;line-height:1.1;color:#0d1f4f}
+.tbd-kpi .lines{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.6}
+.tbd-kpi .lines b{color:var(--ink)}
+.tbd-kpi .bar{margin-top:8px}
+.tbd-src{float:right}
+</style>
+<form class="filters" method="get">
+  <div class="field"><label class="lbl">Usine</label><select name="plant" onchange="this.form.submit()"><option value="">Toutes</option>{% for p in plants %}<option value="{{ p.id }}" {{ 'selected' if f.plant==p.id|string }}>{{ p.name }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="lbl">Ligne</label><select name="line" onchange="this.form.submit()"><option value="">Toutes</option>{% for l in lines %}<option value="{{ l.id }}" {{ 'selected' if f.line==l.id|string }}>{{ l.name }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="lbl">SGA</label><select name="sga" onchange="this.form.submit()"><option value="">Toutes</option>{% for s in sgas %}<option value="{{ s.id }}" {{ 'selected' if f.sga==s.id|string }}>{{ s.name }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="lbl">Mois</label><input type="month" name="month" value="{{ f.month }}" onchange="this.form.submit()"></div>
+  <a class="btn grey" href="?">Réinitialiser</a>
+  {% if can('tbd_edit') %}<a class="btn dark" href="{{ url_for('tbd_input', plant=f.plant, line=f.line, sga=f.sga, month=f.month) }}">Saisir les données</a>{% endif %}
+</form>
+<p class="small muted" style="margin-top:-6px"><span class="chip auto">Plateforme</span> calculé automatiquement · <span class="chip man">Saisie</span> renseigné manuellement · YTD = du 1er janvier à la fin du mois choisi.</p>
+
+<div class="card">
+  <h3>Anomalies identifiées, traitées et taux de traitement <span class="chip auto">Plateforme</span></h3>
+  <div class="tbl-wrap"><table class="tbd-tbl">
+    <tr><th></th>{% for m in months_fr %}<th>{{ m }}</th>{% endfor %}<th>YTD</th></tr>
+    <tr class="sep"><td colspan="14">Nombre d'anomalies identifiées</td></tr>
+    {% for t in TAG_TYPES %}<tr><td><span class="dot" style="background:{{ t.color }}"></span>Tags {{ t.color_name|lower }}s ({{ t.label }})</td>{% for v in d.ident[t.key] %}<td class="{{ 'off' if loop.index > d.n_months }}">{{ v if loop.index <= d.n_months else '' }}</td>{% endfor %}<td><b>{{ d.ident[t.key][:d.n_months]|sum }}</b></td></tr>{% endfor %}
+    <tr class="sep"><td colspan="14">Nombre d'anomalies traitées</td></tr>
+    {% for t in TAG_TYPES %}<tr><td><span class="dot" style="background:{{ t.color }}"></span>Tags {{ t.color_name|lower }}s ({{ t.label }})</td>{% for v in d.treat[t.key] %}<td class="{{ 'off' if loop.index > d.n_months }}">{{ v if loop.index <= d.n_months else '' }}</td>{% endfor %}<td><b>{{ d.treat[t.key][:d.n_months]|sum }}</b></td></tr>{% endfor %}
+    <tr class="sep"><td colspan="14">Taux de traitement cumulé (traités ÷ identifiés depuis janvier)</td></tr>
+    {% for t in TAG_TYPES %}<tr><td><span class="dot" style="background:{{ t.color }}"></span>Tags {{ t.color_name|lower }}s ({{ t.label }})</td>{% for v in d.cum[t.key] %}<td>{{ (v ~ ' %') if v is not none else '' }}</td>{% endfor %}<td><b>{{ (d.cum[t.key][d.n_months-1] ~ ' %') if d.cum[t.key][d.n_months-1] is not none else '—' }}</b></td></tr>{% endfor %}
+  </table></div>
+  <h4 style="margin:16px 0 4px">Évolution du taux de traitement cumulé</h4>
+  {{ d.charts.treat }}
+  <div class="tbd-legend">{% for t in TAG_TYPES %}<span><i style="background:{{ t.color if t.key != 'SAFETY' else '#d9a800' }}"></i>Tags {{ t.color_name|lower }}s</span>{% endfor %}</div>
+</div>
+
+{% macro kpi(title, rate, lines, src, target=None) %}
+<div class="tbd-kpi"><span class="chip {{ src }} tbd-src">{{ 'Plateforme' if src=='auto' else ('Saisie' if src=='man' else 'Mixte') }}</span>
+  <h4>{{ title }}</h4>
+  <div class="big">{{ (rate ~ ' %') if rate is not none else '—' }}</div>
+  <div class="bar"><i style="width:{{ [rate or 0, 100]|min }}%;{{ 'background:#f08a00' if rate is not none and rate < 80 }}"></i></div>
+  <div class="lines">{% for l in lines %}{{ l[0] }} : <b>{{ l[1] if l[1] is not none else '—' }}</b><br>{% endfor %}</div>
+</div>
+{% endmacro %}
+<div class="grid g4" style="margin:16px 0">
+  {{ kpi("% Tags traités (YTD)", d.treat_rate, [("Tags identifiés", d.tot_ident), ("Tags traités", d.tot_treat)], 'auto') }}
+  {{ kpi("% Tags résolus par AM (YTD)", d.am_rate, [("Tags AM (bleus) traités", d.am_treat), ("Tags AM & RCM & Safety traités", d.tot_treat)], 'auto') }}
+  <div class="tbd-kpi"><span class="chip auto tbd-src">Plateforme</span><h4>Tâches préventives C.I définies dans les checklists</h4>
+    <div class="big">{{ d.ci_defined }}</div><div class="lines">Nettoyage (C) : <b>{{ d.c_defined }}</b><br>Inspection (I) : <b>{{ d.i_defined }}</b></div></div>
+  {{ kpi("Principes de fonctionnement des machines", d.principes_rate, [("Établis par les opérateurs", tbd_num(d.principes) or none), ("Objectif", tbd_num(d.objectif) or none)], 'man') }}
+  {{ kpi("Taux d'exécution « Nettoyage » (YTD)", d.cil.C.exec_rate, [("Tâches C planifiées", d.cil.C.planned), ("Tâches C exécutées", d.cil.C.executed)], 'auto') }}
+  {{ kpi("Taux de conformité « Nettoyage » (YTD)", d.cil.C.conf_rate, [("Tâches C exécutées", d.cil.C.executed), ("Tâches C conformes", d.cil.C.conform)], 'auto') }}
+  {{ kpi("Taux d'exécution « Inspection » (YTD)", d.cil.I.exec_rate, [("Tâches I planifiées", d.cil.I.planned), ("Tâches I exécutées", d.cil.I.executed)], 'auto') }}
+  {{ kpi("Taux de conformité « Inspection » (YTD)", d.cil.I.conf_rate, [("Tâches I exécutées", d.cil.I.executed), ("Tâches I conformes", d.cil.I.conform)], 'auto') }}
+  {{ kpi("Identification des SOC (YTD)", d.soc_rate, [("SOC identifiées (TAGs)", d.soc), ("SOC cartographiées (tableau SGA)", tbd_num(d.soc_carto) or none)], 'mix') }}
+  {{ kpi("Identification des HTR (YTD)", d.htr_rate, [("HTR identifiées (TAGs)", d.htr), ("HTR cartographiées (tableau SGA)", tbd_num(d.htr_carto) or none)], 'mix') }}
+</div>
+
+<div class="card">
+    <h3>Évolution MTBF (h) <span class="chip man">Saisie</span></h3>
+    {% if d.mtbf_rows %}
+      {{ d.charts.mtbf }}
+      <div class="tbd-legend">{% for r in d.mtbf_rows %}<span><i style="background:{{ ['#1687e8','#d71920','#17a45a','#f08a00','#6b4fd8','#0d1f4f','#00a3a3','#b5179e','#7a8b00','#8a4b00'][loop.index0 % 10] }}"></i>{{ r.eq|short }}</span>{% endfor %}</div>
+      <div class="tbl-wrap" style="margin-top:10px"><table class="tbd-tbl">
+        <tr><th>Machine</th>{% for m in months_fr[:d.n_months] %}<th>{{ m }}</th>{% endfor %}</tr>
+        {% for r in d.mtbf_rows %}<tr><td>{{ r.eq|short }}</td>{% for v in r.vals %}<td>{{ tbd_num(v) }}</td>{% endfor %}</tr>{% endfor %}
+      </table></div>
+    {% else %}<p class="muted small">Aucune valeur MTBF saisie pour cette sélection{% if can('tbd_edit') %} : choisissez une SGA puis « Saisir les données »{% endif %}.</p>{% endif %}
+  </div>
+<div class="card" style="margin-top:16px">
+    <h3>Évolution du temps total C.I (h / semaine) <span class="chip mix">Mixte</span></h3>
+    {% if d.ci_rows %}
+      {{ d.charts.ci }}
+      <div class="tbd-legend">{% for r in d.ci_rows %}<span><i style="background:{{ ['#1687e8','#d71920','#17a45a','#f08a00','#6b4fd8','#0d1f4f','#00a3a3','#b5179e','#7a8b00','#8a4b00'][loop.index0 % 10] }}"></i>{{ r.eq|short }}</span>{% endfor %}<span><i style="background:#17202b;height:5px"></i><b>Total</b></span></div>
+      <div class="tbl-wrap" style="margin-top:10px"><table class="tbd-tbl">
+        <tr><th>Machine</th>{% for w in d.week_labels %}<th>{{ w }}</th>{% endfor %}</tr>
+        {% for r in d.ci_rows %}<tr><td>{{ r.eq|short }}</td>{% for v in r.vals %}<td{% if v and v[1]=='man' %} title="Valeur saisie" style="color:#8a4b00"{% endif %}>{{ tbd_num(v[0]) if v else '' }}</td>{% endfor %}</tr>{% endfor %}
+        <tr><td><b>Total</b></td>{% for v in d.ci_total %}<td><b>{{ tbd_num(v) }}</b></td>{% endfor %}</tr>
+      </table></div>
+      <p class="small muted">Temps réel déclaré par les opérateurs sur les tâches contenant des points C ou I ; une valeur saisie (en orange) remplace le calcul.</p>
+    {% else %}<p class="muted small">Pas encore de temps C.I : il vient des tâches de checklists terminées (temps réel déclaré) ou d'une saisie.</p>{% endif %}
+</div>
+{% endblock %}
