@@ -1207,8 +1207,6 @@ def dashboard(home=False):
 TBD_SGA_METRICS = [
     ("principes_etablis", "Principes de fonctionnement établis par les opérateurs"),
     ("principes_objectif", "Objectif : principes de fonctionnement"),
-    ("soc_carto", "SOC cartographiés (tableau SGA)"),
-    ("htr_carto", "HTR cartographiés (tableau SGA)"),
 ]
 TBD_MONTHS = ["Janv.", "Févr.", "Mars", "Avr.", "Mai", "Juin", "Juil.", "Août", "Sept.", "Oct.", "Nov.", "Déc."]
 TBD_COLORS = ["#1687e8", "#d71920", "#17a45a", "#f08a00", "#6b4fd8", "#0d1f4f", "#00a3a3", "#b5179e", "#7a8b00", "#8a4b00"]
@@ -1337,11 +1335,12 @@ def tbd_data(f, m0, opts, sgas):
     eq_ids = [e["id"] for e in equipment]
     sga_ids = [s["id"] for s in sgas]
     ec, ea = in_clause("t.equipment_id", eq_ids)
-    tags = q("SELECT t.type, t.status, t.anomaly_type, substr(t.created_at,1,7) cm, substr(t.resolved_at,1,7) rm FROM tags t WHERE "
+    tags = q("SELECT t.type, t.status, t.anomaly_type, substr(t.created_at,1,7) cm, substr(t.resolved_at,1,7) rm, "
+             "(SELECT 1 FROM sga s WHERE s.id=t.sga_id) on_board FROM tags t WHERE "
              + ec + " AND (substr(t.created_at,1,4)=? OR substr(t.resolved_at,1,4)=?)", ea + [str(year), str(year)])
     ident = {t["key"]: [0] * 12 for t in TAG_TYPES}
     treat = {t["key"]: [0] * 12 for t in TAG_TYPES}
-    soc = htr = 0
+    soc = htr = soc_carto = htr_carto = 0
     for t in tags:
         if t["type"] not in ident:
             continue
@@ -1350,6 +1349,8 @@ def tbd_data(f, m0, opts, sgas):
             if t["cm"] <= cur:
                 soc += t["anomaly_type"] == SOC_TYPE
                 htr += t["anomaly_type"] == HTR_TYPE
+                soc_carto += t["anomaly_type"] == SOC_TYPE and bool(t["on_board"])
+                htr_carto += t["anomaly_type"] == HTR_TYPE and bool(t["on_board"])
         if t["status"] in ("Traité", "Contre-mesure") and t["rm"] and t["rm"][:4] == str(year):
             treat[t["type"]][int(t["rm"][5:7]) - 1] += 1
     cum = {}
@@ -1379,8 +1380,6 @@ def tbd_data(f, m0, opts, sgas):
     # saisies manuelles
     principes = tbd_latest("principes_etablis", sga_ids, cur)
     objectif = tbd_latest("principes_objectif", sga_ids, cur)
-    soc_carto = tbd_latest("soc_carto", sga_ids, cur, first)
-    htr_carto = tbd_latest("htr_carto", sga_ids, cur, first)
 
     # MTBF par machine et par mois (saisie)
     vc, va = in_clause("equipment_id", eq_ids)
@@ -1421,8 +1420,7 @@ def tbd_data(f, m0, opts, sgas):
                 ci_defined=defined.get("C", 0) + defined.get("I", 0), c_defined=defined.get("C", 0), i_defined=defined.get("I", 0),
                 cil=cil, principes=principes, objectif=objectif, principes_rate=tbd_rate(principes or 0, objectif) if objectif else None,
                 soc=soc, htr=htr, soc_carto=soc_carto, htr_carto=htr_carto,
-                soc_rate=tbd_rate(soc_carto or 0, soc) if soc_carto is not None else None,
-                htr_rate=tbd_rate(htr_carto or 0, htr) if htr_carto is not None else None,
+                soc_rate=tbd_rate(soc_carto, soc), htr_rate=tbd_rate(htr_carto, htr),
                 mtbf_rows=mtbf_rows, ci_rows=ci_rows, ci_total=ci_total, week_labels=week_labels, charts=charts,
                 sga_one=sga_one, n_sgas=len(sgas))
 

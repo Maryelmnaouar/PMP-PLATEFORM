@@ -64,8 +64,8 @@
   {{ kpi("Taux de conformité « Nettoyage » (YTD)", d.cil.C.conf_rate, [("Tâches C exécutées", d.cil.C.executed), ("Tâches C conformes", d.cil.C.conform)], 'auto') }}
   {{ kpi("Taux d'exécution « Inspection » (YTD)", d.cil.I.exec_rate, [("Tâches I planifiées", d.cil.I.planned), ("Tâches I exécutées", d.cil.I.executed)], 'auto') }}
   {{ kpi("Taux de conformité « Inspection » (YTD)", d.cil.I.conf_rate, [("Tâches I exécutées", d.cil.I.executed), ("Tâches I conformes", d.cil.I.conform)], 'auto') }}
-  {{ kpi("Identification des SOC (YTD)", d.soc_rate, [("SOC identifiées (TAGs)", d.soc), ("SOC cartographiées (tableau SGA)", tbd_num(d.soc_carto) or none)], 'mix') }}
-  {{ kpi("Identification des HTR (YTD)", d.htr_rate, [("HTR identifiées (TAGs)", d.htr), ("HTR cartographiées (tableau SGA)", tbd_num(d.htr_carto) or none)], 'mix') }}
+  {{ kpi("Identification des SOC (YTD)", d.soc_rate, [("SOC identifiées (TAGs Sources de contamination)", d.soc), ("SOC cartographiées (tableau SGA)", d.soc_carto)], 'auto') }}
+  {{ kpi("Identification des HTR (YTD)", d.htr_rate, [("HTR identifiées (TAGs Hard to Reach)", d.htr), ("HTR cartographiées (tableau SGA)", d.htr_carto)], 'auto') }}
 </div>
 
 <div class="card">
