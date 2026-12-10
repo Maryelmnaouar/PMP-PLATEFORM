@@ -20,7 +20,7 @@
     <td>{{ c.n_items }}</td><td style="white-space:nowrap">{{ cil_letters(c.types) }}</td><td class="small">{{ (c.freqs or '')|replace(',', ', ') }}</td>
     <td>{{ c.total_min or 0 }} min</td>
     <td>{% if c.transferred %}<span class="chip auto">RCM → AM</span>{% else %}<span class="chip {{ 'mix' if c.activity_type=='AM' else 'man' }}">{{ c.activity_type }}</span>{% endif %}</td>
-    <td>{{ c.user_name or '—' }}</td><td>{{ c.n_done }}/{{ c.n_planned }}</td>
+    <td>{{ c.resp_names or c.user_name or '—' }}</td><td>{{ c.n_done }}/{{ c.n_planned }}</td>
     <td style="white-space:nowrap"><a class="btn ghost sm" href="{{ url_for('checklist_history', cid=c.id) }}">Détail</a>
       {% if can('checklists_manage') %}<a class="btn ghost sm" href="{{ url_for('checklist_edit', cid=c.id) }}">Modifier</a>
       {% if c.activity_type=='RCM' and not c.transferred %}<button class="btn sm" style="background:#6b4fd8" onclick="document.getElementById('tr-form').action='{{ url_for('checklist_transfer', cid=c.id) }}';openModal('modal-transfer')">Transférer à AM</button>{% endif %}{% endif %}

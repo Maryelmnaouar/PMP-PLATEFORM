@@ -549,6 +549,22 @@ def migrate_doc_files(conn):
     conn.commit()
 
 
+def migrate_cl_people(conn):
+    """Plusieurs responsables par checklist + « situation attendue » sur chaque tâche (sans toucher aux données)."""
+    conn.execute("""CREATE TABLE IF NOT EXISTS checklist_people(
+        checklist_id INTEGER NOT NULL REFERENCES checklists(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, PRIMARY KEY(checklist_id, user_id))""")
+    for table in ("checklist_items", "task_items"):
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(%s)" % table).fetchall()]
+        if "expected" not in cols:
+            conn.execute("ALTER TABLE %s ADD COLUMN expected TEXT" % table)
+    if not conn.execute("SELECT 1 FROM meta WHERE key='cl_people'").fetchone():
+        conn.execute("INSERT OR IGNORE INTO checklist_people(checklist_id, user_id) SELECT id, assigned_to FROM checklists "
+                     "WHERE assigned_to IS NOT NULL AND assigned_to IN (SELECT id FROM users)")
+        conn.execute("INSERT INTO meta(key, value) VALUES('cl_people', '1')")
+    conn.commit()
+
+
 def migrate_i18n(conn):
     """Langue de l'interface choisie par chaque utilisateur (colonne ajoutée si absente)."""
     cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
@@ -601,6 +617,7 @@ def init_db():
             migrate_tbd(conn)
             migrate_i18n(conn)
             migrate_doc_files(conn)
+            migrate_cl_people(conn)
             conn.close()
             return
         if row and row[0] in MIGRATABLE_VERSIONS:
@@ -616,6 +633,7 @@ def init_db():
             migrate_tbd(conn)
             migrate_i18n(conn)
             migrate_doc_files(conn)
+            migrate_cl_people(conn)
             conn.execute("UPDATE meta SET value=? WHERE key='schema'", (SCHEMA_VERSION,))
             conn.commit()
             conn.close()
@@ -640,6 +658,7 @@ def init_db():
     migrate_tbd(conn)
     migrate_i18n(conn)
     migrate_doc_files(conn)
+    migrate_cl_people(conn)
     conn.commit()
     conn.close()
 
@@ -2493,6 +2512,7 @@ def plan_bounds(kind, ref):
 def checklist_rows(where="1=1", args=()):
     since = (today() - dt.timedelta(days=30)).isoformat()
     return q("""SELECT c.*, e.name eq_name, e.reference eq_ref, s.name sga_name, u.name user_name, u.role user_role,
+               (SELECT GROUP_CONCAT(pu.name, ', ') FROM checklist_people cp JOIN users pu ON pu.id=cp.user_id WHERE cp.checklist_id=c.id) resp_names,
                (SELECT COUNT(*) FROM checklist_items i WHERE i.checklist_id=c.id) n_items,
                (SELECT SUM(duration_min) FROM checklist_items i WHERE i.checklist_id=c.id) total_min,
                (SELECT GROUP_CONCAT(DISTINCT i.frequency) FROM checklist_items i WHERE i.checklist_id=c.id) freqs,
@@ -2523,6 +2543,7 @@ def item_rows_from_form(f):
     organes, types, tools = f.getlist("item_organe"), f.getlist("item_type"), f.getlist("item_tooling")
     durs, freqs = f.getlist("item_duration"), f.getlist("item_frequency")
     docs = f.getlist("item_doc")
+    expected = f.getlist("item_expected")
     for i, txt in enumerate(texts):
         txt = (txt or "").strip()
         if not txt:
@@ -2537,7 +2558,8 @@ def item_rows_from_form(f):
             errors.append("Tâche « %s » : type, temps de réalisation et fréquence sont obligatoires." % txt[:40])
         rows.append({"id": ids[i] if i < len(ids) else "", "text": txt, "organe": (organes[i] if i < len(organes) else "").strip(),
                      "cil_type": typ, "tooling": (tools[i] if i < len(tools) else "").strip(), "duration_min": dur, "frequency": fq,
-                     "doc_id": _int(docs[i]) if i < len(docs) else None})
+                     "doc_id": _int(docs[i]) if i < len(docs) else None,
+                     "expected": (expected[i] if i < len(expected) else "").strip()})
     if not rows:
         errors.append("Ajoutez au moins une tâche.")
     return rows, errors
@@ -2549,14 +2571,14 @@ def save_items(cid, rows):
     ok_docs = {r["id"] for r in q("SELECT id FROM documents WHERE equipment_id=?", (cl["equipment_id"] if cl else 0,))}
     for pos, r in enumerate(rows, 1):
         doc = r.get("doc_id") if r.get("doc_id") in ok_docs else None
-        vals = (pos, r["text"], r["organe"], r["cil_type"], r["tooling"], r["duration_min"], r["frequency"], doc)
+        vals = (pos, r["text"], r["organe"], r["cil_type"], r["tooling"], r["duration_min"], r["frequency"], doc, r.get("expected") or "")
         if r["id"] and q("SELECT 1 FROM checklist_items WHERE id=? AND checklist_id=?", (r["id"], cid), one=True):
-            ex("UPDATE checklist_items SET position=?, text=?, organe=?, cil_type=?, tooling=?, duration_min=?, frequency=?, doc_id=? WHERE id=?",
-               vals + (r["id"],))
+            ex("UPDATE checklist_items SET position=?, text=?, organe=?, cil_type=?, tooling=?, duration_min=?, frequency=?, doc_id=?, expected=? "
+               "WHERE id=?", vals + (r["id"],))
             keep.append(int(r["id"]))
         else:
-            keep.append(ex("INSERT INTO checklist_items(position,text,organe,cil_type,tooling,duration_min,frequency,doc_id,checklist_id) "
-                           "VALUES(?,?,?,?,?,?,?,?,?)", vals + (cid,)))
+            keep.append(ex("INSERT INTO checklist_items(position,text,organe,cil_type,tooling,duration_min,frequency,doc_id,expected,checklist_id) "
+                           "VALUES(?,?,?,?,?,?,?,?,?,?)", vals + (cid,)))
     clause, args = in_clause("id", keep)
     ex("DELETE FROM checklist_items WHERE checklist_id=? AND NOT (" + clause + ")", [cid] + args)
 
@@ -2586,14 +2608,19 @@ def checklist_form(cl=None):
             errors.insert(0, "Le nom de la checklist et la machine sont obligatoires.")
         elif _int(f.get("equipment_id")) not in [e["id"] for e in equipment]:
             errors.insert(0, "Machine hors de votre périmètre.")
-        if f.get("assigned_to") and _int(f.get("assigned_to")) not in [u["id"] for u in users]:
+        resp = []
+        for x in f.getlist("responsibles"):
+            uid = _int(x)
+            if uid and uid not in resp:
+                resp.append(uid)
+        if any(uid not in [u["id"] for u in users] for uid in resp):
             errors.append("Personne hors de votre périmètre.")
         if errors:
             for er in errors:
                 flash(er, "error")
-            return render_template("checklist_form.html", cl=cl, v=f, items=rows, equipment=equipment, users=users)
+            return render_template("checklist_form.html", cl=cl, v=f, items=rows, equipment=equipment, users=users, resp_ids=resp)
         vals = (f["name"].strip(), f["equipment_id"], f.get("machine_state", ""), int(f.get("people") or 1), f.get("sop_url", "").strip(),
-                f.get("activity_type", "AM"), f.get("assigned_to") or None, 1 if f.get("active", "1") == "1" else 0)
+                f.get("activity_type", "AM"), resp[0] if resp else None, 1 if f.get("active", "1") == "1" else 0)
         if cl:
             ex("UPDATE checklists SET name=?, equipment_id=?, machine_state=?, people=?, sop_url=?, activity_type=?, assigned_to=?, active=? "
                "WHERE id=?", vals + (cl["id"],))
@@ -2603,6 +2630,7 @@ def checklist_form(cl=None):
             cid = ex("INSERT INTO checklists(name,equipment_id,machine_state,people,sop_url,activity_type,assigned_to,active,code,created_at) "
                      "VALUES(?,?,?,?,?,?,?,?,?,?)", vals + ("CILT-%03d" % n, now()))
         save_items(cid, rows)
+        set_cl_people(cid, resp)
         cm_id = f.get("from_cm")
         if cm_id:
             ex("UPDATE countermeasures SET status='Intégrée', checklist_id=?, integrated_at=?, integrated_by=? WHERE id=?",
@@ -2611,7 +2639,22 @@ def checklist_form(cl=None):
         return redirect(url_for("checklists"))
     v = dict(cl) if cl else {"people": 1, "activity_type": "AM", "active": 1, "equipment_id": request.args.get("equipment_id", "")}
     items = [dict(i) for i in q("SELECT * FROM checklist_items WHERE checklist_id=? ORDER BY position", (cl["id"],))] if cl else []
-    return render_template("checklist_form.html", cl=cl, v=v, items=items, equipment=equipment, users=users)
+    return render_template("checklist_form.html", cl=cl, v=v, items=items, equipment=equipment, users=users,
+                           resp_ids=cl_people(cl["id"]) if cl else [])
+
+
+def cl_people(cid):
+    """Responsables d'une checklist (ordre d'ajout)."""
+    return [r["user_id"] for r in q("SELECT user_id FROM checklist_people WHERE checklist_id=? ORDER BY rowid", (cid,))]
+
+
+app.jinja_env.globals["cl_people"] = cl_people
+
+
+def set_cl_people(cid, uids):
+    ex("DELETE FROM checklist_people WHERE checklist_id=?", (cid,))
+    for uid in uids:
+        ex("INSERT OR IGNORE INTO checklist_people(checklist_id, user_id) VALUES(?,?)", (cid, uid))
 
 
 @app.route("/checklists/new", methods=["GET", "POST"])
@@ -2641,6 +2684,8 @@ def checklist_transfer(cid):
     ex("UPDATE checklists SET transferred=1, transfer_date=?, activity_type='AM', assigned_to=? WHERE id=?",
        (today().isoformat(), assignee, cid))
     ex("UPDATE checklist_items SET last_assignee=? WHERE checklist_id=?", (assignee, cid))
+    if assignee:
+        set_cl_people(cid, [_int(assignee)])
     flash("Activité transférée de RCM vers AM.", "success")
     return redirect(url_for("checklists"))
 
@@ -2686,7 +2731,42 @@ def planning_rows(kind, start, end):
         dates = occurrences(it["frequency"], s0, end, it["last_due"])
         if dates:
             out.append({"i": it, "dates": dates, "assignee": it["last_assignee"] or it["cl_assignee"]})
+    resp = {}
+    for r in out:
+        cid = r["i"]["checklist_id"]
+        if cid not in resp:
+            resp[cid] = q("SELECT u.id, u.name FROM checklist_people cp JOIN users u ON u.id=cp.user_id WHERE cp.checklist_id=? AND u.active=1 "
+                          "ORDER BY cp.rowid", (cid,))
+        r["resp"] = resp[cid]
     return out
+
+
+def auto_assign(rows, allowed):
+    """Répartit au hasard, mais équitablement, les tâches dues de chaque checklist entre ses responsables.
+    Chaque occurrence (tâche, date) va à la personne la moins chargée ce jour-là puis sur la période (en minutes) ;
+    à égalité, le hasard décide. Renvoie {(item_id, date): user_id} et le nombre de tâches sans responsable."""
+    import random
+    plan, skipped, by_cl = {}, 0, {}
+    for r in rows:
+        by_cl.setdefault(r["i"]["checklist_id"], []).append(r)
+    for cid, rs in by_cl.items():
+        people = [p["id"] for p in rs[0]["resp"] if p["id"] in allowed]
+        if not people:
+            skipped += len(rs)
+            continue
+        occ = [(r["i"], d) for r in rs for d in r["dates"]]
+        random.shuffle(occ)
+        occ.sort(key=lambda o: -(o[0]["duration_min"] or 1))
+        total = {p: 0 for p in people}
+        daily = {}
+        tie = {p: random.random() for p in people}
+        for it, d in occ:
+            who = min(people, key=lambda p: (daily.get((p, d), 0), total[p], tie[p]))
+            m = it["duration_min"] or 1
+            daily[(who, d)] = daily.get((who, d), 0) + m
+            total[who] += m
+            plan[(it["id"], d)] = who
+    return plan, skipped
 
 
 @app.route("/planning", methods=["GET", "POST"])
@@ -2706,25 +2786,34 @@ def planning():
         allowed_people = {r["id"] for r in q("SELECT id FROM users WHERE active=1 AND " + uc, ua)}
         groups = {}
         missing = 0
-        for r in planning_rows(kind, start, end):
+        rows = [r for r in planning_rows(kind, start, end) if str(r["i"]["id"]) in selected]
+        auto = request.form.get("auto") == "1"
+        plan, skipped = auto_assign(rows, allowed_people) if auto else ({}, 0)
+        for r in rows:
             it = r["i"]
-            if str(it["id"]) not in selected:
-                continue
-            who = request.form.get("assignee_%d" % it["id"])
-            if who and _int(who) not in allowed_people:
-                who = None
-            if not who:
-                missing += 1
-                continue
-            for d in r["dates"]:
-                groups.setdefault((it["checklist_id"], int(who), d), []).append(it)
-            ex("UPDATE checklist_items SET last_due=?, last_assignee=? WHERE id=?", (r["dates"][-1].isoformat(), who, it["id"]))
+            if auto:
+                whos = [plan.get((it["id"], d)) for d in r["dates"]]
+                if not all(whos):
+                    continue
+            else:
+                who = request.form.get("assignee_%d" % it["id"])
+                if who and _int(who) not in allowed_people:
+                    who = None
+                if not who:
+                    missing += 1
+                    continue
+                whos = [int(who)] * len(r["dates"])
+            for d, who in zip(r["dates"], whos):
+                groups.setdefault((it["checklist_id"], who, d), []).append(it)
+            ex("UPDATE checklist_items SET last_due=?, last_assignee=? WHERE id=?", (r["dates"][-1].isoformat(), whos[-1], it["id"]))
+        if skipped:
+            flash("%d tâche(s) non distribuée(s) : leur checklist n'a pas de responsable." % skipped, "error")
         for (cid, who, d), its in sorted(groups.items(), key=lambda kv: (kv[0][2], kv[0][0])):
             tid = ex("INSERT INTO tasks(checklist_id,assigned_to,due_date,status) VALUES(?,?,?, 'À réaliser')", (cid, who, d.isoformat()))
             for pos, it in enumerate(its, 1):
-                ex("""INSERT INTO task_items(task_id,position,text,checklist_item_id,organe,cil_type,tooling,duration_min,frequency)
-                      VALUES(?,?,?,?,?,?,?,?,?)""", (tid, pos, it["text"], it["id"], it["organe"], it["cil_type"], it["tooling"],
-                                                     it["duration_min"], it["frequency"]))
+                ex("""INSERT INTO task_items(task_id,position,text,checklist_item_id,organe,cil_type,tooling,duration_min,frequency,expected)
+                      VALUES(?,?,?,?,?,?,?,?,?,?)""", (tid, pos, it["text"], it["id"], it["organe"], it["cil_type"], it["tooling"],
+                                                       it["duration_min"], it["frequency"], it["expected"]))
         if missing:
             flash("%d tâche(s) non distribuée(s) : choisissez la personne concernée." % missing, "error")
         flash("%d ordre(s) de travail distribué(s) pour la période du %s au %s." % (len(groups), start.strftime("%d/%m/%Y"),
