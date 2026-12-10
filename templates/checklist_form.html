@@ -19,14 +19,13 @@
     <div class="field" style="grid-column:span 2"><label class="lbl">Responsables par défaut <span class="muted">(un ou plusieurs — les tâches sont réparties entre eux)</span></label>
       <div class="resp-box">{% for u in users %}{% set L = lk[u.id] %}<label class="resp-item" data-sgas="{{ L.sgas|join(',') }}" data-sga-lines="{{ L.sga_lines|join(',') }}" data-lines="{{ L.lines|join(',') }}" data-lplants="{{ L.lplants|join(',') }}" data-plants="{{ L.plants|join(',') }}"><input type="checkbox" name="responsibles" value="{{ u.id }}" {{ 'checked' if u.id in rids }}> {{ u.name }} <span class="muted small">· {{ u.role|t }}</span></label>{% endfor %}<span class="small muted" id="resp-empty">Choisissez d'abord la machine.</span></div></div>
     <div class="field"><label class="lbl">État machine</label><select name="machine_state">{% for m in MACHINE_STATES %}<option {{ 'selected' if v.machine_state==m }}>{{ m }}</option>{% endfor %}</select></div>
-    <div class="field"><label class="lbl">Nombre de personnes</label><input type="number" min="1" name="people" value="{{ v.people or 1 }}"></div>
     <div class="field"><label class="lbl">Type d'activité</label><select name="activity_type"><option value="AM" {{ 'selected' if v.activity_type=='AM' }}>AM (opérateur)</option><option value="RCM" {{ 'selected' if v.activity_type=='RCM' }}>RCM (maintenance)</option></select></div>
     <div class="field"><label class="lbl">Statut</label><select name="active"><option value="1" {{ 'selected' if v.active|string != '0' }}>Active</option><option value="0" {{ 'selected' if v.active|string == '0' }}>Désactivée</option></select></div>
   </div>
   <h3 style="margin:8px 0 10px">Tâches à réaliser</h3>
   {% set eq_docs = form_docs(equipment) %}
   <div class="tbl-wrap"><table id="items-table">
-    <tr><th style="width:15%">Organe</th><th style="width:13%">Type *</th><th>Tâche à réaliser *</th><th style="width:15%">Outillage</th><th style="width:8%">Temps (min) *</th><th style="width:12%">Fréquence *</th><th style="width:15%">Situation attendue</th><th style="width:13%">SOP / fiche technique</th><th></th></tr>
+    <tr><th style="width:15%">Organe</th><th style="width:13%">Type *</th><th>Tâche à réaliser *</th><th style="width:15%">Outillage</th><th style="width:8%">Temps (min) *</th><th style="width:6%">Nb pers.</th><th style="width:12%">Fréquence *</th><th style="width:15%">Situation attendue</th><th style="width:13%">SOP / fiche technique</th><th></th></tr>
     {% for it in (items or [{}]) %}
     <tr class="item-row">
       <td><input type="hidden" name="item_id" value="{{ it.id or '' }}"><select name="item_organe" class="organe-select" data-organes-for="cl-equipment" data-current="{{ it.organe or '' }}"><option value="{{ it.organe or '' }}">{{ it.organe or '— Organe —' }}</option></select></td>
@@ -34,6 +33,7 @@
       <td><input type="text" name="item_text" value="{{ it.text or '' }}" placeholder="Ex. Nettoyer les porte-moules"></td>
       <td><input type="text" name="item_tooling" value="{{ it.tooling or '' }}" placeholder="Ex. chiffon, clé de 13"></td>
       <td><input type="number" min="1" name="item_duration" value="{{ it.duration_min or 5 }}"></td>
+      <td><input type="number" min="1" max="50" name="item_people" value="{{ it.people or 1 }}" title="Nombre de personnes"></td>
       <td><select name="item_frequency">{% for fq in FREQUENCIES %}<option {{ 'selected' if (it.frequency or 'Hebdomadaire')==fq }}>{{ fq }}</option>{% endfor %}</select></td>
       <td><input type="text" name="item_expected" value="{{ it.expected or '' }}" placeholder="Ex. aucune fuite, niveau entre min et max"></td>
       <td><select name="item_doc" class="doc-select"><option value="">— Aucun —</option>{% for d in eq_docs %}<option value="{{ d.id }}" data-eq="{{ d.equipment_id }}" {{ 'selected' if it.doc_id == d.id }}>{{ dict(DOC_TYPES)[d.doc_type]|t }} · {{ d.title }}</option>{% endfor %}</select></td>

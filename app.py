@@ -558,6 +558,13 @@ def migrate_cl_people(conn):
         cols = [r[1] for r in conn.execute("PRAGMA table_info(%s)" % table).fetchall()]
         if "expected" not in cols:
             conn.execute("ALTER TABLE %s ADD COLUMN expected TEXT" % table)
+        if "people" not in cols:
+            conn.execute("ALTER TABLE %s ADD COLUMN people INTEGER" % table)
+    if not conn.execute("SELECT 1 FROM meta WHERE key='item_people'").fetchone():
+        # nombre de personnes : passe de la checklist à chaque tâche
+        conn.execute("UPDATE checklist_items SET people=COALESCE((SELECT c.people FROM checklists c WHERE c.id=checklist_items.checklist_id), 1) "
+                     "WHERE people IS NULL")
+        conn.execute("INSERT INTO meta(key, value) VALUES('item_people', '1')")
     if not conn.execute("SELECT 1 FROM meta WHERE key='cl_people'").fetchone():
         conn.execute("INSERT OR IGNORE INTO checklist_people(checklist_id, user_id) SELECT id, assigned_to FROM checklists "
                      "WHERE assigned_to IS NOT NULL AND assigned_to IN (SELECT id FROM users)")
@@ -2544,6 +2551,7 @@ def item_rows_from_form(f):
     durs, freqs = f.getlist("item_duration"), f.getlist("item_frequency")
     docs = f.getlist("item_doc")
     expected = f.getlist("item_expected")
+    nb = f.getlist("item_people")
     for i, txt in enumerate(texts):
         txt = (txt or "").strip()
         if not txt:
@@ -2559,7 +2567,8 @@ def item_rows_from_form(f):
         rows.append({"id": ids[i] if i < len(ids) else "", "text": txt, "organe": (organes[i] if i < len(organes) else "").strip(),
                      "cil_type": typ, "tooling": (tools[i] if i < len(tools) else "").strip(), "duration_min": dur, "frequency": fq,
                      "doc_id": _int(docs[i]) if i < len(docs) else None,
-                     "expected": (expected[i] if i < len(expected) else "").strip()})
+                     "expected": (expected[i] if i < len(expected) else "").strip(),
+                     "people": max(1, min(50, _int(nb[i]) or 1)) if i < len(nb) else 1})
     if not rows:
         errors.append("Ajoutez au moins une tâche.")
     return rows, errors
@@ -2571,14 +2580,15 @@ def save_items(cid, rows):
     ok_docs = {r["id"] for r in q("SELECT id FROM documents WHERE equipment_id=?", (cl["equipment_id"] if cl else 0,))}
     for pos, r in enumerate(rows, 1):
         doc = r.get("doc_id") if r.get("doc_id") in ok_docs else None
-        vals = (pos, r["text"], r["organe"], r["cil_type"], r["tooling"], r["duration_min"], r["frequency"], doc, r.get("expected") or "")
+        vals = (pos, r["text"], r["organe"], r["cil_type"], r["tooling"], r["duration_min"], r["frequency"], doc, r.get("expected") or "",
+                r.get("people") or 1)
         if r["id"] and q("SELECT 1 FROM checklist_items WHERE id=? AND checklist_id=?", (r["id"], cid), one=True):
-            ex("UPDATE checklist_items SET position=?, text=?, organe=?, cil_type=?, tooling=?, duration_min=?, frequency=?, doc_id=?, expected=? "
-               "WHERE id=?", vals + (r["id"],))
+            ex("UPDATE checklist_items SET position=?, text=?, organe=?, cil_type=?, tooling=?, duration_min=?, frequency=?, doc_id=?, expected=?, "
+               "people=? WHERE id=?", vals + (r["id"],))
             keep.append(int(r["id"]))
         else:
-            keep.append(ex("INSERT INTO checklist_items(position,text,organe,cil_type,tooling,duration_min,frequency,doc_id,expected,checklist_id) "
-                           "VALUES(?,?,?,?,?,?,?,?,?,?)", vals + (cid,)))
+            keep.append(ex("INSERT INTO checklist_items(position,text,organe,cil_type,tooling,duration_min,frequency,doc_id,expected,people,"
+                           "checklist_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)", vals + (cid,)))
     clause, args = in_clause("id", keep)
     ex("DELETE FROM checklist_items WHERE checklist_id=? AND NOT (" + clause + ")", [cid] + args)
 
@@ -2651,7 +2661,7 @@ def checklist_form(cl=None):
                 flash(er, "error")
             return render_template("checklist_form.html", cl=cl, v=f, items=rows, equipment=equipment, users=users, resp_ids=resp,
                                    links=links)
-        vals = (f["name"].strip(), f["equipment_id"], f.get("machine_state", ""), int(f.get("people") or 1),
+        vals = (f["name"].strip(), f["equipment_id"], f.get("machine_state", ""), max([r.get("people") or 1 for r in rows] or [1]),
                 (f.get("sop_url") or (cl["sop_url"] if cl else "") or "").strip(),
                 f.get("activity_type", "AM"), resp[0] if resp else None, 1 if f.get("active", "1") == "1" else 0)
         if cl:
@@ -2844,9 +2854,9 @@ def planning():
         for (cid, who, d), its in sorted(groups.items(), key=lambda kv: (kv[0][2], kv[0][0])):
             tid = ex("INSERT INTO tasks(checklist_id,assigned_to,due_date,status) VALUES(?,?,?, 'À réaliser')", (cid, who, d.isoformat()))
             for pos, it in enumerate(its, 1):
-                ex("""INSERT INTO task_items(task_id,position,text,checklist_item_id,organe,cil_type,tooling,duration_min,frequency,expected)
-                      VALUES(?,?,?,?,?,?,?,?,?,?)""", (tid, pos, it["text"], it["id"], it["organe"], it["cil_type"], it["tooling"],
-                                                       it["duration_min"], it["frequency"], it["expected"]))
+                ex("""INSERT INTO task_items(task_id,position,text,checklist_item_id,organe,cil_type,tooling,duration_min,frequency,expected,people)
+                      VALUES(?,?,?,?,?,?,?,?,?,?,?)""", (tid, pos, it["text"], it["id"], it["organe"], it["cil_type"], it["tooling"],
+                                                         it["duration_min"], it["frequency"], it["expected"], it["people"] or 1))
         if missing:
             flash("%d tâche(s) non distribuée(s) : choisissez la personne concernée." % missing, "error")
         flash("%d ordre(s) de travail distribué(s) pour la période du %s au %s." % (len(groups), start.strftime("%d/%m/%Y"),
@@ -2943,7 +2953,7 @@ def countermeasure_integrate(mid):
     tasks = [x for x in (m["tasks"] or m["countermeasure"]).splitlines() if x.strip()]
     per = max(1, round((m["duration_min"] or 10) / max(1, len(tasks))))
     new_items = [{"id": "", "text": x.strip(), "organe": m["organe"] or "", "cil_type": m["cil_type"] or "I", "tooling": m["tooling"] or "",
-                  "duration_min": per, "frequency": m["frequency"] or "Hebdomadaire"} for x in tasks]
+                  "duration_min": per, "frequency": m["frequency"] or "Hebdomadaire", "people": m["people"] or 1} for x in tasks]
     if request.method == "GET" and target == "":
         return render_template("countermeasure_integrate.html", m=m, cls=cls)
     if request.method == "POST":
