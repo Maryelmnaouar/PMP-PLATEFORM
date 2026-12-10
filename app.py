@@ -7,6 +7,7 @@ Local : python app.py   ·   Production : gunicorn app:app
 import os
 import json
 import math
+import re
 import random
 import sqlite3
 import datetime as dt
@@ -111,6 +112,37 @@ ANOMALY_TYPES = [
     "Conditions dangereuses / situations à risque",
 ]
 SOC_HTR_TYPES = ("Sources de contamination", "Zones difficiles d'accès (HTR – Hard to Reach)")
+# type d'étiquette imposé par le type d'anomalie : condition dangereuse → Safety (jaune), HTR → RCM (rouge)
+ANOMALY_FORCED_TYPE = {"Conditions dangereuses / situations à risque": "SAFETY",
+                       "Zones difficiles d'accès (HTR – Hard to Reach)": "RCM"}
+ANOMALY_EXAMPLES = {
+    "Défauts mineurs": ["Saleté, poussière ou huile sur la machine", "Vis, boulon ou écrou desserré ou manquant",
+                        "Usure, rayure ou légère déformation d'une pièce", "Bruit, vibration ou échauffement anormal",
+                        "Petite fuite d'air, d'huile ou d'eau"],
+    "Absence des conditions de base": ["Manque de lubrification (graisseur vide, niveau d'huile bas)", "Pas de repère de niveau ou de réglage",
+                                       "Capot ou protection mal fixé", "Nettoyage régulier non fait", "Plaque d'identification illisible"],
+    "Zones difficiles d'accès (HTR – Hard to Reach)": ["Zone difficile à nettoyer (sous un convoyeur, derrière un carter)",
+                                                       "Point de graissage inaccessible sans démontage",
+                                                       "Voyant ou manomètre impossible à lire", "Inspection qui demande un long arrêt ou un échafaudage"],
+    "Sources de contamination": ["Fuite d'huile ou de graisse", "Projection de produit, d'eau ou de verre",
+                                 "Poussière, débris de bouteilles ou d'étiquettes", "Fuite d'air comprimé ou de vapeur"],
+    "Défauts qualité": ["Pièce de réglage usée qui provoque des rebuts", "Capteur ou détecteur défaillant",
+                        "Mauvais réglage de format, niveau de remplissage instable", "Défaut de bouchage ou d'étiquetage dû à la machine"],
+    "Équipements / éléments inutiles": ["Pièces, outils ou câbles inutilisés laissés sur la machine", "Supports, tuyaux ou fixations abandonnés",
+                                        "Documents périmés, emballages ou chiffons laissés sur place"],
+    "Conditions dangereuses / situations à risque": ["Protection ou carter manquant ou ouvert", "Arrêt d'urgence défaillant ou inaccessible",
+                                                     "Câble électrique dénudé, armoire électrique ouverte", "Sol glissant, fuite sur un passage",
+                                                     "Pièce en mouvement ou point chaud accessible"],
+}
+
+
+def forced_form(form):
+    """Copie modifiable du formulaire, avec le type d'étiquette imposé par le type d'anomalie."""
+    form = form.copy()
+    forced = ANOMALY_FORCED_TYPE.get(form.get("anomaly_type"))
+    if forced:
+        form["type"] = forced
+    return form
 
 FREQUENCIES = ["Quotidienne", "Hebdomadaire", "Mensuelle", "Trimestrielle", "Semestrielle", "Annuelle"]
 FREQ_STEP = {"Quotidienne": ("days", 1), "Hebdomadaire": ("days", 7), "Mensuelle": ("months", 1),
@@ -411,7 +443,7 @@ def migrate_62(conn, upgrade=False):
                 pts = "\n".join(r[0] for r in conn.execute("SELECT text FROM checklist_items WHERE checklist_id=? ORDER BY position", (cl["id"],)))
                 conn.execute("""INSERT INTO countermeasures(tag_id,equipment_id,organe,countermeasure,tasks,duration_min,frequency,
                                 machine_state,people,sop_url,activity_type,status,checklist_id,integrated_at,created_at)
-                                VALUES(?,?,?,?,?,?,?,?,?,?,?, 'Intégrée', ?, ?, ?)""",
+                                VALUES(?,?,?,?,?,?,?,?,?,?,?, 'Intégrée CIL', ?, ?, ?)""",
                              (cl["origin_tag_id"], cl["equipment_id"], cl["organe"], cl["countermeasure"] or cl["name"], pts,
                               cl["duration_min"], cl["frequency"], cl["machine_state"], cl["people"], cl["sop_url"],
                               cl["activity_type"], cl["id"], cl["created_at"], cl["created_at"]))
@@ -572,6 +604,16 @@ def migrate_cl_people(conn):
     conn.commit()
 
 
+def migrate_cm_actions(conn):
+    """Contre-mesures : 4 suites possibles (CIL, PMP, action RCM, sensibilisation) et leurs statuts."""
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(countermeasures)").fetchall()]
+    for col in ("cm_action TEXT", "pm02_order TEXT", "action_owner INTEGER", "action_at TEXT", "action_by INTEGER"):
+        if col.split()[0] not in cols:
+            conn.execute("ALTER TABLE countermeasures ADD COLUMN " + col)
+    conn.execute("UPDATE countermeasures SET status='Intégrée CIL', cm_action='CIL' WHERE status='Intégrée'")
+    conn.commit()
+
+
 def migrate_i18n(conn):
     """Langue de l'interface choisie par chaque utilisateur (colonne ajoutée si absente)."""
     cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
@@ -625,6 +667,7 @@ def init_db():
             migrate_i18n(conn)
             migrate_doc_files(conn)
             migrate_cl_people(conn)
+            migrate_cm_actions(conn)
             conn.close()
             return
         if row and row[0] in MIGRATABLE_VERSIONS:
@@ -641,6 +684,7 @@ def init_db():
             migrate_i18n(conn)
             migrate_doc_files(conn)
             migrate_cl_people(conn)
+            migrate_cm_actions(conn)
             conn.execute("UPDATE meta SET value=? WHERE key='schema'", (SCHEMA_VERSION,))
             conn.commit()
             conn.close()
@@ -666,6 +710,7 @@ def init_db():
     migrate_i18n(conn)
     migrate_doc_files(conn)
     migrate_cl_people(conn)
+    migrate_cm_actions(conn)
     conn.commit()
     conn.close()
 
@@ -915,6 +960,134 @@ def filter_options(f):
     return dict(plants=scoped_plants(), lines=lines, sgas=sgas, equipment=equipment)
 
 
+# --- Filtres mémorisés (session) et période ---------------------------------
+PERIOD_KINDS = [("", "Toute période"), ("annee", "Année"), ("trimestre", "Trimestre"), ("mois", "Mois"), ("jour", "Jour"), ("plage", "Du … au …")]
+PERIOD_KEYS = ("per", "year", "quarter", "month", "day", "dfrom", "dto")
+GEO_KEYS = ("plant", "line", "sga", "equipment")
+
+
+def page_filters(keys, defaults=None):
+    """Filtres d'une page : lus dans l'adresse quand le formulaire est envoyé, sinon repris de la session.
+    Ils restent mémorisés d'une page à l'autre jusqu'à ce que la personne les change ; la connexion les remet à zéro.
+    « Réinitialiser » (?_reset=1) les efface tous."""
+    keys = tuple(dict.fromkeys(tuple(keys)))
+    store = session.get("filters") or {}
+    if request.args.get("_reset"):
+        store = {}
+    elif request.args.get("_f"):          # formulaire de filtres envoyé : toutes ses valeurs (vides comprises)
+        for k in keys:
+            store[k] = (request.args.get(k) or "").strip()[:100]
+    else:                                 # lien (onglet, raccourci) : seules les valeurs données changent
+        for k in keys:
+            if k in request.args:
+                store[k] = (request.args.get(k) or "").strip()[:100]
+    f = {k: store.get(k, "") for k in keys}
+    for k, v in (defaults or {}).items():
+        if not f.get(k) and k not in store:
+            f[k] = v
+    # lien vers une machine / SGA / ligne précise : ses parents suivent (usine, ligne, SGA)
+    if not request.args.get("_f") and not request.args.get("_reset"):
+        if "equipment" in keys and request.args.get("equipment"):
+            e = next((x for x in scoped_equipment() if str(x["id"]) == request.args["equipment"]), None)
+            if e:
+                f["plant"], f["line"] = str(e["plant_id"]), str(e["line_id"])
+                if "sga" in keys:
+                    f["sga"] = str(e["sga_id"] or "") if f.get("sga") and str(e["sga_id"]) != f["sga"] else f.get("sga", "")
+        elif "sga" in keys and request.args.get("sga"):
+            sg = next((x for x in scoped_sgas() if str(x["id"]) == request.args["sga"]), None)
+            if sg:
+                f["line"] = str(sg["line_id"])
+                f["plant"] = str(next((l["plant_id"] for l in scoped_lines() if l["id"] == sg["line_id"]), f.get("plant", "")))
+        elif "line" in keys and request.args.get("line"):
+            ln = next((l for l in scoped_lines() if str(l["id"]) == request.args["line"]), None)
+            if ln and "plant" in keys:
+                f["plant"] = str(ln["plant_id"])
+    # cascade : une ligne hors de l'usine, une SGA hors de la ligne, une machine hors de la SGA sont oubliées
+    if any(k in keys for k in GEO_KEYS):
+        lines = {str(l["id"]): l for l in scoped_lines()}
+        if f.get("plant") and f["plant"] not in {str(p["id"]) for p in scoped_plants()}:
+            f["plant"] = ""
+        if f.get("line") and (f["line"] not in lines or (f.get("plant") and str(lines[f["line"]]["plant_id"]) != f["plant"])):
+            f["line"] = ""
+        if f.get("sga"):
+            sg = next((x for x in scoped_sgas() if str(x["id"]) == f["sga"]), None)
+            if not sg or (f.get("line") and str(sg["line_id"]) != f["line"]) or (f.get("plant") and str(lines.get(str(sg["line_id"]), {"plant_id": ""})["plant_id"]) != f["plant"]):
+                f["sga"] = ""
+        if f.get("equipment"):
+            opts = filter_options(f)
+            if f["equipment"] not in {str(e["id"]) for e in opts["equipment"]}:
+                f["equipment"] = ""
+    if "per" in keys:
+        T = today()
+        if f.get("per") not in dict(PERIOD_KINDS):
+            f["per"] = ""
+        if f["per"] in ("annee", "trimestre") and not (f.get("year") or "").isdigit():
+            f["year"] = str(T.year)
+        if f["per"] == "trimestre" and f.get("quarter") not in ("1", "2", "3", "4"):
+            f["quarter"] = str((T.month - 1) // 3 + 1)
+        if f["per"] == "mois" and not re.match(r"^\d{4}-\d{2}$", f.get("month") or ""):
+            f["month"] = T.strftime("%Y-%m")
+        if f["per"] == "jour" and not re.match(r"^\d{4}-\d{2}-\d{2}$", f.get("day") or ""):
+            f["day"] = T.isoformat()
+    for k in keys:
+        store[k] = f[k]
+    session["filters"] = store
+    session.modified = True
+    return f
+
+
+def period_range(f):
+    """(début, fin) au format AAAA-MM-JJ de la période choisie ; (None, None) = toute période."""
+    per = f.get("per") or ""
+    try:
+        if per == "annee":
+            y = int(f["year"]); return "%d-01-01" % y, "%d-12-31" % y
+        if per == "trimestre":
+            y, qn = int(f["year"]), int(f["quarter"])
+            start = dt.date(y, 3 * qn - 2, 1)
+            return start.isoformat(), (add_months(start, 3) - dt.timedelta(days=1)).isoformat()
+        if per == "mois":
+            start = dt.date.fromisoformat(f["month"] + "-01")
+            return start.isoformat(), (add_months(start, 1) - dt.timedelta(days=1)).isoformat()
+        if per == "jour":
+            d = dt.date.fromisoformat(f["day"]); return d.isoformat(), d.isoformat()
+        if per == "plage":
+            a = f.get("dfrom") or None
+            b = f.get("dto") or None
+            for v in (a, b):
+                if v:
+                    dt.date.fromisoformat(v)
+            if a and b and a > b:
+                a, b = b, a
+            return a, b
+    except (ValueError, KeyError, TypeError):
+        pass
+    return None, None
+
+
+def period_sql(col, f):
+    """Clause SQL « col dans la période » (col au format date ou date-heure)."""
+    a, b = period_range(f)
+    sql, args = "", []
+    if a:
+        sql += " AND substr(%s,1,10)>=?" % col; args.append(a)
+    if b:
+        sql += " AND substr(%s,1,10)<=?" % col; args.append(b)
+    return sql, args
+
+
+def period_label(f):
+    a, b = period_range(f)
+    if not a and not b:
+        return ""
+    fmt = lambda v: dt.date.fromisoformat(v).strftime("%d/%m/%Y") if v else "…"
+    return fmt(a) if a == b else "%s → %s" % (fmt(a), fmt(b))
+
+
+app.jinja_env.globals.update(PERIOD_KINDS=PERIOD_KINDS, period_label=period_label, today=today,
+                             ANOMALY_FORCED_TYPE=ANOMALY_FORCED_TYPE, ANOMALY_EXAMPLES=ANOMALY_EXAMPLES)
+
+
 def filter_people(rows, f):
     """Personnes des filtres : seulement celles de l'usine / ligne / SGA choisie."""
     plant, line, sga = str(f.get("plant") or ""), str(f.get("line") or ""), str(f.get("sga") or "")
@@ -1003,7 +1176,7 @@ def inject():
 # ---------------------------------------------------------------------------
 i18n.ENUM.update(ROLES + STATUSES + list(TASK_OPEN) + list(TASK_DONE) + ANOMALY_TYPES + FREQUENCIES + MACHINE_STATES
                  + [d[0] for d in DOC_TYPES] + [c[0] for c in CIL_TYPES] + [t["key"] for t in TAG_TYPES]
-                 + ["À intégrer", "Intégrée", "Demandée", "Validée", "Commandée", "Réceptionnée", "Refusée", "Self"])
+                 + ["À intégrer", "Intégrée", "Intégrée CIL", "Intégrée PMP", "Réalisée", "Sensibilisée", "Demandée", "Validée", "Commandée", "Réceptionnée", "Refusée", "Self"])
 _LANG_ENVS = {}
 app.jinja_env.filters["t"] = lambda v: i18n.tr(v, current_lang()) if isinstance(v, str) else v
 
@@ -1120,14 +1293,16 @@ def period_since(key):
     return {"semaine": week_bounds()[0], "mois": T - dt.timedelta(days=30), "trimestre": T - dt.timedelta(days=90)}.get(key)
 
 
-def user_kpis(user_id, since=None):
+def user_kpis(user_id, since=None, until=None):
     since = since or week_bounds()[0]
-    rows = q("SELECT status FROM tasks WHERE assigned_to=? AND due_date>=? AND due_date<=?", (user_id, since.isoformat(), today().isoformat()))
+    until = min(until or today(), today())
+    rows = q("SELECT status FROM tasks WHERE assigned_to=? AND due_date>=? AND due_date<=?", (user_id, since.isoformat(), until.isoformat()))
     planned = len(rows)
     done = sum(1 for r in rows if r["status"] in TASK_DONE)
     open_tags = q("SELECT COUNT(*) n FROM tags WHERE (treated_by=? OR (observed_by=? AND treated_by IS NULL)) AND status IN ('Nouveau','En cours')",
                   (user_id, user_id), one=True)["n"]
-    emitted = q("SELECT COUNT(*) n FROM tags WHERE observed_by=? AND created_at>=?", (user_id, since.isoformat()), one=True)["n"]
+    emitted = q("SELECT COUNT(*) n FROM tags WHERE observed_by=? AND substr(created_at,1,10)>=? AND substr(created_at,1,10)<=?",
+                (user_id, since.isoformat(), (until or today()).isoformat()), one=True)["n"]
     s5 = q("SELECT b.score_5s FROM sga_board b JOIN user_sga us ON us.sga_id=b.sga_id WHERE us.user_id=? LIMIT 1", (user_id,), one=True)
     return {"planned": planned, "done": done, "rate": pct(done, planned), "open_tags": open_tags, "emitted": emitted,
             "score_5s": s5["score_5s"] if s5 and s5["score_5s"] is not None else None}
@@ -1136,7 +1311,9 @@ def user_kpis(user_id, since=None):
 def dashboard_data(f):
     """f : dict de filtres (plant, line, sga, chef, user, period)."""
     T = today()
-    since = period_since(f.get("period") or "mois")
+    p_from, p_to = period_range(f)
+    since = dt.date.fromisoformat(p_from) if p_from else None
+    until = min(dt.date.fromisoformat(p_to), T) if p_to else T
     clauses_t, args_t = [], []
     clauses_k, args_k = [], []
     sc, sa = data_scope("e.line_id", "t.sga_id")
@@ -1163,10 +1340,9 @@ def dashboard_data(f):
     base_t = " FROM tags t JOIN equipment e ON e.id=t.equipment_id JOIN lines l ON l.id=e.line_id WHERE " + " AND ".join(clauses_t)
     base_k = (" FROM tasks k JOIN checklists c ON c.id=k.checklist_id JOIN equipment e ON e.id=c.equipment_id "
               "JOIN lines l ON l.id=e.line_id WHERE " + " AND ".join(clauses_k))
-    per_t, per_ta = "", []
-    per_k, per_ka = " AND k.due_date<=?", [T.isoformat()]
+    per_t, per_ta = period_sql("COALESCE(t.observed_at, t.created_at)", f)
+    per_k, per_ka = " AND k.due_date<=?", [until.isoformat()]
     if since:
-        per_t, per_ta = " AND t.created_at>=?", [since.isoformat()]
         per_k += " AND k.due_date>=?"; per_ka.append(since.isoformat())
     tags = q("SELECT t.*, e.name eq_name" + base_t + per_t, args_t + per_ta)
     tasks = q("SELECT k.status, k.duration_min, c.duration_min std" + base_k + per_k, args_k + per_ka)
@@ -1208,7 +1384,7 @@ def dashboard_data(f):
         st = [t for t in tags if t["sga_id"] == s["id"]]
         tk = q("SELECT k.status FROM tasks k JOIN checklists c ON c.id=k.checklist_id JOIN equipment e ON e.id=c.equipment_id "
                "WHERE e.sga_id=? AND k.due_date<=?" + (" AND k.due_date>=?" if since else ""),
-               [s["id"], T.isoformat()] + ([since.isoformat()] if since else []))
+               [s["id"], until.isoformat()] + ([since.isoformat()] if since else []))
         last_audit = q("SELECT score, level FROM audits WHERE sga_id=? ORDER BY audit_date DESC, id DESC LIMIT 1", (s["id"],), one=True)
         sga_rows.append({"s": s, "open": sum(1 for t in st if t["status"] in ("Nouveau", "En cours")), "total": len(st),
                          "rate": pct(sum(1 for k in tk if k["status"] in TASK_DONE), len(tk)),
@@ -1270,22 +1446,24 @@ def home_field():
 
 def home_team():
     u = g.user
-    sga_id = request.args.get("sga", "")
-    period = request.args.get("period", "semaine")
-    member_id = request.args.get("member", "")
-    since = period_since(period)
+    f = page_filters(("sga", "member") + PERIOD_KEYS, defaults={"per": "mois"})
+    sga_id, member_id = f["sga"], f["member"]
+    p_from, p_to = period_range(f)
+    since = dt.date.fromisoformat(p_from) if p_from else dt.date(2000, 1, 1)
+    until = dt.date.fromisoformat(p_to) if p_to else today()
     members = team_members(u, sga_id or None)
     member_ids = [m["id"] for m in members]
     shown = [m for m in members if not member_id or str(m["id"]) == member_id]
     perf = []
     for m in shown:
-        k = user_kpis(m["id"], since)
+        k = user_kpis(m["id"], since, until)
         perf.append({"m": m, "k": k, "sga": user_sga_names(m["id"])})
     ids = scope_sga_ids()
     if sga_id:
         ids = [int(sga_id)] if _int(sga_id) is not None and (ids is None or int(sga_id) in ids) else []
     clause, args = in_clause("t.sga_id", ids)
-    tags = q("SELECT t.status, t.confirmed_at FROM tags t WHERE " + clause + " AND t.created_at>=?", args + [since.isoformat()])
+    tags = q("SELECT t.status, t.confirmed_at FROM tags t WHERE " + clause + " AND substr(t.created_at,1,10)>=? AND substr(t.created_at,1,10)<=?",
+             args + [since.isoformat(), until.isoformat()])
     to_confirm_tasks, to_confirm_tags = [], []
     if can("confirm") and member_ids:
         mc, ma = in_clause("k.assigned_to", member_ids)
@@ -1303,7 +1481,7 @@ def home_team():
     my_tasks = task_rows("k.assigned_to=? AND k.status IN ('À réaliser','En cours') ORDER BY k.due_date", (u["id"],))
     to_validate = SAP["pending_validation"](u) if can("tag_validate") else []
     return render_template("home_team.html", to_validate=to_validate, sap_linked=SAP["has_token"](u["id"]), perf=perf, kpi=kpi, members=members, sgas=scoped_sgas(), sel_sga=sga_id,
-                           sel_member=member_id, period=period, to_confirm_tasks=to_confirm_tasks,
+                           sel_member=member_id, f=f, to_confirm_tasks=to_confirm_tasks,
                            to_confirm_tags=to_confirm_tags, my_tasks=my_tasks)
 
 
@@ -1311,8 +1489,7 @@ def home_team():
 def dashboard(home=False):
     if not home and not (can("dashboard_global") or g.user["role"] in TEAM_ROLES):
         abort(403)
-    f = {k: request.args.get(k, "") for k in ("plant", "line", "sga", "chef", "user", "period")}
-    f["period"] = f["period"] or "mois"
+    f = page_filters(("plant", "line", "sga", "chef", "user") + PERIOD_KEYS, defaults={"per": "mois"})
     data = dashboard_data(f)
     sc, sa = in_clause("us.sga_id", scope_sga_ids())
     users = q("SELECT DISTINCT u.* FROM users u JOIN user_sga us ON us.user_id=u.id WHERE u.active=1 AND " + sc +
@@ -1441,7 +1618,7 @@ def tbd_ci_auto(eq_ids, year=None, weeks=None):
 
 
 def tbd_filters():
-    f = {k: request.args.get(k, "") for k in ("plant", "line", "sga", "month")}
+    f = page_filters(("plant", "line", "sga", "month"))
     m0 = tbd_month(f["month"])
     f["month"] = m0.strftime("%Y-%m")
     opts = filter_options(f)
@@ -1773,13 +1950,16 @@ def tag_query(extra="", args=()):
 
 
 def tag_filters():
-    f = {k: request.args.get(k, "") for k in ("plant", "line", "sga", "equipment", "type", "status", "anomaly", "search")}
+    f = page_filters(GEO_KEYS + ("type", "status", "anomaly", "search", "observer") + PERIOD_KEYS)
     extra, args = "", []
     for col, key in (("l.plant_id", "plant"), ("e.line_id", "line"), ("t.sga_id", "sga"), ("t.equipment_id", "equipment"),
-                     ("t.type", "type"), ("t.status", "status"), ("t.anomaly_type", "anomaly")):
+                     ("t.type", "type"), ("t.status", "status"), ("t.anomaly_type", "anomaly"), ("t.observed_by", "observer")):
         if f[key]:
             extra += " AND %s=?" % col
             args.append(f[key])
+    ps, pa = period_sql("COALESCE(t.observed_at, t.created_at)", f)
+    extra += ps
+    args += pa
     if f["search"]:
         extra += " AND (t.tag_code LIKE ? OR t.description LIKE ? OR t.organe LIKE ? OR e.name LIKE ?)"
         args += ["%" + f["search"] + "%"] * 4
@@ -1809,14 +1989,15 @@ def tags_board():
     if sel_sga and not line_allowed(sel_sga["line_id"]):
         sel_sga = None
     return render_template("tags_board.html", board=board, f=f, sel_sga=sel_sga, users=active_users(), count=len(rows),
-                           **filter_options(f))
+                           observers=filter_people(active_users(), f), **filter_options(f))
 
 
 @app.route("/tags/registre")
 def tags_list():
     f, extra, args = tag_filters()
     rows = tag_query(extra + " ORDER BY t.created_at DESC", args)
-    return render_template("tags_list.html", rows=rows, f=f, users=assignable_users(), **filter_options(f))
+    return render_template("tags_list.html", rows=rows, f=f, users=assignable_users(), observers=filter_people(active_users(), f),
+                           **filter_options(f))
 
 
 @app.route("/tags/registre/export.xlsx")
@@ -1954,7 +2135,7 @@ def tag_new():
     equipment = scoped_equipment()
     users = active_users()
     if request.method == "POST":
-        form = request.form
+        form = forced_form(request.form)
         e = q("SELECT * FROM equipment WHERE id=?", (form.get("equipment_id") or 0,), one=True)
         errors = []
         if form.get("type") not in TAG_TYPE:
@@ -2378,7 +2559,7 @@ def tag_edit(tag_id):
         return tag_edit_owner(t)
     equipment = scoped_equipment()
     if request.method == "POST":
-        f = request.form
+        f = forced_form(request.form)
         e = q("SELECT * FROM equipment WHERE id=?", (f.get("equipment_id") or 0,), one=True)
         if f.get("type") not in TAG_TYPE or f.get("anomaly_type") not in ANOMALY_TYPES or not e \
                 or not f.get("description", "").strip() or f.get("status") not in STATUSES:
@@ -2422,7 +2603,7 @@ def tag_edit_owner(t):
     users = active_users()
     locked = owner_type_locked(t)
     if request.method == "POST":
-        f = request.form
+        f = request.form if locked else forced_form(request.form)
         e = next((x for x in equipment if str(x["id"]) == str(f.get("equipment_id"))), None)
         if e and e["plant_id"] != q("SELECT plant_id FROM lines WHERE id=?", (t["eq_line_id"],), one=True)["plant_id"]:
             e = None   # la machine reste dans l'usine du TAG
@@ -2516,8 +2697,9 @@ def plan_bounds(kind, ref):
     return start, start + dt.timedelta(days=6)
 
 
-def checklist_rows(where="1=1", args=()):
-    since = (today() - dt.timedelta(days=30)).isoformat()
+def checklist_rows(where="1=1", args=(), since=None, until=None):
+    since = since or (today() - dt.timedelta(days=30)).isoformat()
+    until = until or today().isoformat()
     return q("""SELECT c.*, e.name eq_name, e.reference eq_ref, s.name sga_name, u.name user_name, u.role user_role,
                (SELECT GROUP_CONCAT(pu.name, ', ') FROM checklist_people cp JOIN users pu ON pu.id=cp.user_id WHERE cp.checklist_id=c.id) resp_names,
                (SELECT COUNT(*) FROM checklist_items i WHERE i.checklist_id=c.id) n_items,
@@ -2526,22 +2708,32 @@ def checklist_rows(where="1=1", args=()):
                (SELECT GROUP_CONCAT(DISTINCT i.cil_type) FROM checklist_items i WHERE i.checklist_id=c.id) types,
                (SELECT COUNT(*) FROM countermeasures m WHERE m.checklist_id=c.id) n_cm,
                (SELECT COUNT(*) FROM tasks k WHERE k.checklist_id=c.id AND k.due_date>=? AND k.due_date<=? AND k.status IN ('Réalisée','Confirmée')) n_done,
-               (SELECT COUNT(*) FROM tasks k WHERE k.checklist_id=c.id AND k.due_date>=? AND k.due_date<=?) n_planned
+               (SELECT COUNT(*) FROM tasks k WHERE k.checklist_id=c.id AND k.due_date>=? AND k.due_date<=?) n_planned,
+               (SELECT COUNT(*) FROM tasks k WHERE k.checklist_id=c.id AND k.due_date>=? AND k.due_date<=? AND k.status='En cours') n_started
                FROM checklists c JOIN equipment e ON e.id=c.equipment_id LEFT JOIN sga s ON s.id=e.sga_id
-               LEFT JOIN users u ON u.id=c.assigned_to WHERE """ + where, [since, today().isoformat()] * 2 + list(args))
+               LEFT JOIN users u ON u.id=c.assigned_to WHERE """ + where, [since, until] * 3 + list(args))
 
 
 @app.route("/checklists")
 def checklists():
     clause, args = data_scope("e.line_id", "e.sga_id")
-    sga = request.args.get("sga", "")
+    f = page_filters(GEO_KEYS + ("real",) + PERIOD_KEYS)
     extra, ea = "", []
-    if sga:
-        extra, ea = " AND e.sga_id=?", [sga]
-    rows = checklist_rows(clause + extra + " ORDER BY c.active DESC, s.name, e.position, c.code", args + ea)
+    for col, key in (("e.line_id IN (SELECT id FROM lines WHERE plant_id=?)", "plant"), ("e.line_id=?", "line"), ("e.sga_id=?", "sga"),
+                     ("e.id=?", "equipment")):
+        if f[key]:
+            extra += " AND " + col; ea.append(f[key])
+    p_from, p_to = period_range(f)
+    rows = [dict(r) for r in checklist_rows(clause + extra + " ORDER BY c.active DESC, s.name, e.position, c.code", args + ea,
+                                            since=(p_from or "0000-01-01") if (p_from or p_to) else None, until=p_to)]
+    for r in rows:
+        r["state"] = ("none" if not r["n_planned"] else "done" if r["n_done"] >= r["n_planned"]
+                      else "progress" if (r["n_done"] or r["n_started"]) else "todo")
+    if f["real"]:
+        rows = [r for r in rows if r["state"] == f["real"]]
     uc, ua = users_scope("id")
     operators = q("SELECT * FROM users WHERE active=1 AND role='Opérateur' AND " + uc + " ORDER BY name", ua)
-    return render_template("checklists.html", rows=rows, sgas=scoped_sgas(), sel_sga=sga, operators=operators)
+    return render_template("checklists.html", rows=rows, f=f, operators=operators, per_default=not (p_from or p_to), **filter_options(f))
 
 
 def item_rows_from_form(f):
@@ -2676,7 +2868,7 @@ def checklist_form(cl=None):
         set_cl_people(cid, resp)
         cm_id = f.get("from_cm")
         if cm_id:
-            ex("UPDATE countermeasures SET status='Intégrée', checklist_id=?, integrated_at=?, integrated_by=? WHERE id=?",
+            ex("UPDATE countermeasures SET status='Intégrée CIL', cm_action='CIL', checklist_id=?, integrated_at=?, integrated_by=? WHERE id=?",
                (cid, now(), g.user["id"], cm_id))
         flash("Checklist enregistrée. Ses tâches seront distribuées depuis « Distribution des tâches ».", "success")
         return redirect(url_for("checklists"))
@@ -2905,7 +3097,7 @@ def checklist_delete(cid):
     db().execute("DELETE FROM task_items WHERE task_id IN (SELECT id FROM tasks WHERE checklist_id=?)", (cid,))
     db().execute("DELETE FROM tasks WHERE checklist_id=?", (cid,))
     db().execute("DELETE FROM checklist_items WHERE checklist_id=?", (cid,))
-    db().execute("UPDATE countermeasures SET checklist_id=NULL, status='À intégrer', integrated_at=NULL, integrated_by=NULL "
+    db().execute("UPDATE countermeasures SET checklist_id=NULL, status='À intégrer', cm_action=NULL, integrated_at=NULL, integrated_by=NULL "
                  "WHERE checklist_id=?", (cid,))
     db().execute("DELETE FROM checklists WHERE id=?", (cid,))
     db().commit()
@@ -2926,20 +3118,76 @@ def countermeasure_delete(mid):
     return redirect(url_for("countermeasures"))
 
 
+CM_STATUSES = ["À intégrer", "Intégrée CIL", "Intégrée PMP", "Réalisée", "Sensibilisée"]
+CM_REAL = {"À intégrer": "todo", "Intégrée PMP": "progress", "Intégrée CIL": "done", "Réalisée": "done", "Sensibilisée": "done"}
+
+
 @app.route("/countermeasures")
 def countermeasures():
-    st = request.args.get("status", "À intégrer")
+    f = page_filters(GEO_KEYS + ("cm_status", "real") + PERIOD_KEYS, defaults={"cm_status": "À intégrer"})
+    st = f["cm_status"]
     clause, args = data_scope("e.line_id", "e.sga_id")
+    for col, key in (("e.line_id IN (SELECT id FROM lines WHERE plant_id=?)", "plant"), ("e.line_id=?", "line"), ("e.sga_id=?", "sga"),
+                     ("e.id=?", "equipment")):
+        if f[key]:
+            clause += " AND " + col; args = args + [f[key]]
+    ps, pa = period_sql("m.created_at", f)
+    clause += ps; args = args + pa
+    if f["real"] in ("todo", "progress", "done"):
+        sts = [k for k, v in CM_REAL.items() if v == f["real"]]
+        clause += " AND m.status IN (%s)" % ",".join("?" * len(sts)); args = args + sts
     extra, ea = "", []
-    if st in ("À intégrer", "Intégrée"):
+    if st in CM_STATUSES:
         extra, ea = " AND m.status=?", [st]
     rows = q("""SELECT m.*, t.tag_code, t.type tag_type, e.name eq_name, e.reference eq_ref, s.name sga_name, c.code cl_code, c.name cl_name,
-               u.name author FROM countermeasures m JOIN equipment e ON e.id=m.equipment_id LEFT JOIN sga s ON s.id=e.sga_id
+               u.name author, ow.name owner_name FROM countermeasures m JOIN equipment e ON e.id=m.equipment_id LEFT JOIN sga s ON s.id=e.sga_id
                LEFT JOIN tags t ON t.id=m.tag_id LEFT JOIN checklists c ON c.id=m.checklist_id LEFT JOIN users u ON u.id=m.created_by
+               LEFT JOIN users ow ON ow.id=m.action_owner
                WHERE """ + clause + extra + " ORDER BY m.created_at DESC", args + ea)
     counts = {r["status"]: r["n"] for r in q("SELECT m.status, COUNT(*) n FROM countermeasures m JOIN equipment e ON e.id=m.equipment_id "
                                              "WHERE " + clause + " GROUP BY m.status", args)}
-    return render_template("countermeasures.html", rows=rows, st=st, counts=counts)
+    return render_template("countermeasures.html", rows=rows, st=st, counts=counts, f=f, statuses=CM_STATUSES,
+                           people=active_users(), **filter_options(f))
+
+
+def load_cm(mid):
+    m = q("SELECT m.*, e.line_id eq_line_id FROM countermeasures m JOIN equipment e ON e.id=m.equipment_id WHERE m.id=?", (mid,), one=True) or abort(404)
+    ensure_line(m["eq_line_id"])
+    return m
+
+
+@app.route("/countermeasures/<int:mid>/action", methods=["POST"])
+@require("checklists_manage")
+def countermeasure_action(mid):
+    """Suites d'une contre-mesure : intégration au PMP, action RCM (ordre PM02 + responsable), sensibilisation (responsable)."""
+    m = load_cm(mid)
+    kind = request.form.get("kind")
+    if m["status"] != "À intégrer":
+        flash("Cette contre-mesure a déjà été traitée.", "error")
+        return redirect(url_for("countermeasures"))
+    owner = _int(request.form.get("owner"))
+    people = {u["id"]: u["name"] for u in active_users()}
+    if kind in ("RCM", "SENS") and owner not in people:
+        flash("Choisissez le responsable.", "error")
+        return redirect(url_for("countermeasures"))
+    if kind == "PMP":
+        ex("UPDATE countermeasures SET status='Intégrée PMP', cm_action='PMP', action_at=?, action_by=? WHERE id=?", (now(), g.user["id"], mid))
+        flash("L'action est ajoutée au PMP dédié.", "success")
+    elif kind == "RCM":
+        order = (request.form.get("pm02") or "").strip()
+        if not order:
+            flash("Saisissez le numéro de l'ordre PM02.", "error")
+            return redirect(url_for("countermeasures"))
+        ex("UPDATE countermeasures SET status='Réalisée', cm_action='RCM', pm02_order=?, action_owner=?, action_at=?, action_by=? WHERE id=?",
+           (order[:40], owner, now(), g.user["id"], mid))
+        flash("La tâche est réalisée (ordre PM02 %s, responsable : %s)." % (order[:40], people[owner]), "success")
+    elif kind == "SENS":
+        ex("UPDATE countermeasures SET status='Sensibilisée', cm_action='SENS', action_owner=?, action_at=?, action_by=? WHERE id=?",
+           (owner, now(), g.user["id"], mid))
+        flash("La sensibilisation est réalisée par %s." % people[owner], "success")
+    else:
+        abort(400)
+    return redirect(url_for("countermeasures"))
 
 
 @app.route("/countermeasures/<int:mid>/integrate", methods=["GET", "POST"])
@@ -3110,19 +3358,20 @@ def doc_delete(doc_id):
 # ---------------------------------------------------------------------------
 @app.route("/synoptic")
 def synoptic():
-    lines = scoped_lines()
-    line_id = request.args.get("line") or (str(lines[0]["id"]) if lines else "")
-    if line_id and not line_allowed(line_id):
-        abort(404)
+    f = page_filters(("plant", "line") + PERIOD_KEYS)
+    lines = [l for l in scoped_lines() if not f["plant"] or str(l["plant_id"]) == f["plant"]]
+    line_id = f["line"] or (str(lines[0]["id"]) if lines else "")
+    f["line"] = line_id
     eqs = q("SELECT e.*, s.name sga_name FROM equipment e LEFT JOIN sga s ON s.id=e.sga_id WHERE e.line_id=? ORDER BY e.position", (line_id or 0,))
+    ps, pa = period_sql("COALESCE(observed_at, created_at)", f)
     data = []
     for e in eqs:
-        tags = q("SELECT type, status FROM tags WHERE equipment_id=? AND status IN ('Nouveau','En cours')", (e["id"],))
+        tags = q("SELECT type, status FROM tags WHERE equipment_id=? AND status IN ('Nouveau','En cours')" + ps, [e["id"]] + pa)
         counts = {tt["key"]: sum(1 for t in tags if t["type"] == tt["key"]) for tt in TAG_TYPES}
         worst = "SAFETY" if counts["SAFETY"] else ("RCM" if counts["RCM"] else ("AM" if counts["AM"] else None))
         data.append({"e": e, "counts": counts, "worst": worst, "total": len(tags)})
     sel = next((l for l in lines if str(l["id"]) == str(line_id)), None)
-    return render_template("synoptic.html", lines=lines, line_id=str(line_id), data=data, sel=sel)
+    return render_template("synoptic.html", lines=lines, line_id=str(line_id), data=data, sel=sel, f=f, plants=scoped_plants())
 
 
 # ---------------------------------------------------------------------------

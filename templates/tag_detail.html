@@ -68,7 +68,7 @@
     <div class="card"><h3>Contre-mesure</h3>
       <table><tr><th>Contre-mesure</th><th>Fréquence</th><th>Statut</th><th>Checklist</th><th></th></tr>
       {% for m in cms %}<tr><td>{{ m.countermeasure }}</td><td>{{ m.frequency }}</td>
-        <td>{% if m.status=='Intégrée' %}<span class="chip auto">Intégrée</span>{% else %}<span class="chip man">À intégrer</span>{% endif %}</td>
+        <td>{% from "_cm_status.html" import cm_chip %}{{ cm_chip(m) }}</td>
         <td>{{ (m.cl_code ~ ' · ' ~ m.cl_name) if m.cl_code else '—' }}</td>
         <td><a class="btn ghost sm" href="{{ url_for('countermeasures') }}">Liste des contre-mesures</a></td></tr>{% endfor %}</table>
     </div>{% endif %}

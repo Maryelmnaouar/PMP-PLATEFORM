@@ -3,7 +3,12 @@
 {% block heading %}Synoptique de la ligne — état des TAGs{% endblock %}
 {% block subheading %}{{ sel.plant_name if sel }} · {{ sel.name if sel }} · TAGs ouverts (nouveaux + en cours) par équipement{% endblock %}
 {% block content %}
-<form class="filters" method="get"><div class="field"><label class="lbl">Ligne</label><select name="line" onchange="this.form.submit()">{% for l in lines %}<option value="{{ l.id }}" {{ 'selected' if line_id==l.id|string }}>{{ l.plant_name }} · {{ l.name }}</option>{% endfor %}</select></div>
+{% from "_filters.html" import period, reset %}
+<form class="filters" method="get">
+  <div class="field"><label class="lbl">Usine</label><select name="plant" onchange="this.form.line.value='';this.form.submit()"><option value="">Toutes</option>{% for p in plants %}<option value="{{ p.id }}" {{ 'selected' if f.plant==p.id|string }}>{{ p.name }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="lbl">Ligne</label><select name="line" onchange="this.form.submit()">{% for l in lines %}<option value="{{ l.id }}" {{ 'selected' if line_id==l.id|string }}>{{ l.plant_name }} · {{ l.name }}</option>{% endfor %}</select></div>
+  {{ period(f) }}
+  {{ reset() }}
   <div class="row small" style="margin-left:auto">Bordure = TAG ouvert le plus critique : {% for t in TAG_TYPES %}<span><span class="dot" style="background:{{ t.color }}"></span>{{ t.label }}</span>{% endfor %}</div></form>
 <div class="card">
   <div class="syn">

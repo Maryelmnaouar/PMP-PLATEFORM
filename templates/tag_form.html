@@ -16,8 +16,8 @@
         {% endfor %}
       </div>
     </div>
-    <div class="field"><label class="lbl">Type d'anomalie *</label>
-      <select name="anomaly_type" id="anomaly_type" required><option value="">— Choisir —</option>{% for a in ANOMALY_TYPES %}<option {{ 'selected' if v.anomaly_type==a }}>{{ a }}</option>{% endfor %}</select></div>
+    <div class="field"><label class="lbl">Type d'anomalie * <button type="button" class="info-btn" onclick="openModal('modal-anomaly')" title="Exemples">ⓘ</button></label>
+      <select name="anomaly_type" id="anomaly_type" required data-forced="{{ ANOMALY_FORCED_TYPE|tojson|forceescape }}"><option value="">— Choisir —</option>{% for a in ANOMALY_TYPES %}<option {{ 'selected' if v.anomaly_type==a }}>{{ a }}</option>{% endfor %}</select><div class="small forced-note"></div>{% include "_anomaly_help.html" %}</div>
     <div class="grid g2">
       <div class="field"><label class="lbl">Date</label><input type="text" value="{{ today_str }}" disabled></div>
       <div class="field"><label class="lbl">Date d'observation *</label><input type="date" name="observed_at" id="observed_at" value="{{ v.observed_at or '' }}" required></div>

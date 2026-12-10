@@ -1,0 +1,22 @@
+{# Filtres communs : usine → ligne → SGA → machine (en cascade) et période. Chaque changement envoie le formulaire. #}
+{% macro geo(f, plants, lines, sgas, equipment=None, show_sga=True) %}
+  <div class="field"><label class="lbl">Usine</label><select name="plant" onchange="this.form.submit()"><option value="">Toutes</option>{% for p in plants %}<option value="{{ p.id }}" {{ 'selected' if f.plant==p.id|string }}>{{ p.name }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="lbl">Ligne</label><select name="line" onchange="this.form.submit()"><option value="">Toutes</option>{% for l in lines %}<option value="{{ l.id }}" {{ 'selected' if f.line==l.id|string }}>{{ l.name }}{% if plants|length > 1 %} ({{ l.plant_name }}){% endif %}</option>{% endfor %}</select></div>
+  {% if show_sga %}<div class="field"><label class="lbl">SGA</label><select name="sga" onchange="this.form.submit()"><option value="">Toutes</option>{% for s in sgas %}<option value="{{ s.id }}" {{ 'selected' if f.sga==s.id|string }}>{{ s.name }}</option>{% endfor %}</select></div>{% endif %}
+  {% if equipment is not none %}<div class="field"><label class="lbl">Machine</label><select name="equipment" onchange="this.form.submit()"><option value="">Toutes</option>{% for grp in equipment|groupby('line_id') %}<optgroup label="{{ grp.list[0].plant_name }} — {{ grp.list[0].line_name }}">{% for e in grp.list %}<option value="{{ e.id }}" {{ 'selected' if f.equipment==e.id|string }}>{{ e.name|short }}</option>{% endfor %}</optgroup>{% endfor %}</select></div>{% endif %}
+{% endmacro %}
+
+{% macro period(f) %}
+  <input type="hidden" name="_f" value="1">
+  <div class="field"><label class="lbl">Période</label><select name="per" onchange="this.form.submit()">{% for k, l in PERIOD_KINDS %}<option value="{{ k }}" {{ 'selected' if f.per==k }}>{{ l }}</option>{% endfor %}</select></div>
+  {% if f.per in ('annee', 'trimestre') %}{% set y0 = today().year %}
+  <div class="field"><label class="lbl">Année</label><select name="year" onchange="this.form.submit()">{% for y in range(y0 - 4, y0 + 2)|reverse %}<option value="{{ y }}" {{ 'selected' if f.year==y|string }}>{{ y }}</option>{% endfor %}</select></div>{% else %}<input type="hidden" name="year" value="{{ f.year }}">{% endif %}
+  {% if f.per == 'trimestre' %}
+  <div class="field"><label class="lbl">Trimestre</label><select name="quarter" onchange="this.form.submit()">{% for qn in range(1, 5) %}<option value="{{ qn }}" {{ 'selected' if f.quarter==qn|string }}>T{{ qn }}</option>{% endfor %}</select></div>{% else %}<input type="hidden" name="quarter" value="{{ f.quarter }}">{% endif %}
+  {% if f.per == 'mois' %}<div class="field"><label class="lbl">Mois</label><input type="month" name="month" value="{{ f.month }}" onchange="this.form.submit()"></div>{% else %}<input type="hidden" name="month" value="{{ f.month }}">{% endif %}
+  {% if f.per == 'jour' %}<div class="field"><label class="lbl">Jour</label><input type="date" name="day" value="{{ f.day }}" onchange="this.form.submit()"></div>{% else %}<input type="hidden" name="day" value="{{ f.day }}">{% endif %}
+  {% if f.per == 'plage' %}<div class="field"><label class="lbl">Du</label><input type="date" name="dfrom" value="{{ f.dfrom }}" onchange="this.form.submit()"></div>
+  <div class="field"><label class="lbl">Au</label><input type="date" name="dto" value="{{ f.dto }}" onchange="this.form.submit()"></div>{% else %}<input type="hidden" name="dfrom" value="{{ f.dfrom }}"><input type="hidden" name="dto" value="{{ f.dto }}">{% endif %}
+{% endmacro %}
+
+{% macro reset() %}<a class="btn grey" href="?_reset=1">Réinitialiser</a>{% endmacro %}

@@ -4,14 +4,15 @@
 {% block heading %}{{ 'Tableau de bord global' if me.role in ('Administrateur','Groupe OE') else 'Tableau de bord' }} — {{ me.role|t }}{% endblock %}
 {% block subheading %}Bonjour {{ me.name.split(' ')[0] }} ! Indicateurs {{ 'de toutes les usines' if me.role in ('Administrateur','Groupe OE') else 'de votre périmètre' }}{% endblock %}
 {% block content %}
+{% from "_filters.html" import period, reset %}
 <form class="filters" method="get">
   <div class="field"><label class="lbl">Usine</label><select name="plant" onchange="this.form.submit()"><option value="">Toutes</option>{% for p in plants %}<option value="{{ p.id }}" {{ 'selected' if f.plant==p.id|string }}>{{ p.name }}</option>{% endfor %}</select></div>
   <div class="field"><label class="lbl">Ligne</label><select name="line" onchange="this.form.submit()"><option value="">Toutes</option>{% for l in lines %}<option value="{{ l.id }}" {{ 'selected' if f.line==l.id|string }}>{{ l.name }}</option>{% endfor %}</select></div>
   <div class="field"><label class="lbl">SGA</label><select name="sga" onchange="this.form.submit()"><option value="">Toutes</option>{% for s in sgas %}<option value="{{ s.id }}" {{ 'selected' if f.sga==s.id|string }}>{{ s.name }}</option>{% endfor %}</select></div>
   <div class="field"><label class="lbl">Chef d'équipe / Leader</label><select name="chef" onchange="this.form.submit()"><option value="">Tous</option>{% for c in chefs %}<option value="{{ c.id }}" {{ 'selected' if f.chef==c.id|string }}>{{ c.name }} ({{ c.role|t }})</option>{% endfor %}</select></div>
   <div class="field"><label class="lbl">Opérateur / Technicien</label><select name="user" onchange="this.form.submit()"><option value="">Tous</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if f.user==u.id|string }}>{{ u.name }} ({{ u.role|t }})</option>{% endfor %}</select></div>
-  <div class="field"><label class="lbl">Période</label><select name="period" onchange="this.form.submit()">{% for k,l in [('semaine','Cette semaine'),('mois','30 derniers jours'),('trimestre','90 derniers jours'),('tout','Tout')] %}<option value="{{ k }}" {{ 'selected' if f.period==k }}>{{ l }}</option>{% endfor %}</select></div>
-  <a class="btn grey" href="?">Réinitialiser</a>
+  {{ period(f) }}
+  {{ reset() }}
 </form>
 {% include '_to_validate.html' %}
 <div class="grid g5" style="margin-bottom:16px">

@@ -381,3 +381,13 @@ a,button,.btn,.tagcard,.zone,.blank,select,label{touch-action:manipulation}
 .resp-box{display:flex;flex-wrap:wrap;gap:6px 14px;max-height:150px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff}
 .resp-item{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;cursor:pointer}
 .expected{margin-top:4px;font-size:12.5px;color:#0d6b3a;background:#e3f1ea;border-radius:7px;padding:3px 8px;display:inline-block}
+.cm-actions{display:flex;flex-wrap:wrap;gap:5px;max-width:260px}
+.cm-actions form{margin:0}
+.info-btn{border:0;background:#1687e8;color:#fff;width:20px;height:20px;border-radius:50%;font-size:12px;font-weight:800;cursor:pointer;line-height:20px;padding:0;margin-left:4px;vertical-align:middle}
+.anomaly-help{max-height:60vh;overflow:auto;margin-bottom:12px}
+.ah-block{border-bottom:1px solid var(--line);padding:8px 0}
+.ah-title{font-weight:800;color:#0d1f4f}
+.ah-block ul{margin:4px 0 0 18px;padding:0;font-size:13px}
+.ah-forced{display:inline-block;font-size:11px;font-weight:800;border-radius:6px;padding:1px 7px;margin-left:6px}
+.forced-note{margin-top:4px;font-weight:700;color:#d71920}
+.typesel input:disabled+label{opacity:.35;cursor:not-allowed}

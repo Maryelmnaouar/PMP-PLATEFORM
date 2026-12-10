@@ -1,0 +1,1 @@
+{% macro cm_chip(m) %}{% set cls = {'À intégrer':'man','Intégrée PMP':'mix','Intégrée CIL':'auto','Réalisée':'auto','Sensibilisée':'auto'}.get(m.status, 'man') %}<span class="chip {{ cls }}">{{ m.status }}</span>{% endmacro %}

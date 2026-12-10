@@ -4,10 +4,12 @@
 {% block heading %}Tableau de bord — {{ me.role|t }}{% endblock %}
 {% block subheading %}Suivi de l'équipe{% if can('confirm') %} et confirmation des travaux{% endif %}{% endblock %}
 {% block content %}
+{% from "_filters.html" import period, reset %}
 <form class="filters" method="get">
   <div class="field"><label class="lbl">SGA</label><select name="sga" onchange="this.form.submit()"><option value="">Toutes mes SGA</option>{% for s in sgas %}<option value="{{ s.id }}" {{ 'selected' if sel_sga==s.id|string }}>{{ s.name }}</option>{% endfor %}</select></div>
   <div class="field"><label class="lbl">Membre</label><select name="member" onchange="this.form.submit()"><option value="">Tous</option>{% for m in members %}<option value="{{ m.id }}" {{ 'selected' if sel_member==m.id|string }}>{{ m.name }} ({{ m.role|t }})</option>{% endfor %}</select></div>
-  <div class="field"><label class="lbl">Période</label><select name="period" onchange="this.form.submit()">{% for k,l in [('semaine','Cette semaine'),('mois','30 derniers jours'),('trimestre','90 derniers jours')] %}<option value="{{ k }}" {{ 'selected' if period==k }}>{{ l }}</option>{% endfor %}</select></div>
+  {{ period(f) }}
+  {{ reset() }}
 </form>
 <div class="grid g5" style="margin-bottom:16px">
   <div class="kpi k-blu"><div class="ic">#</div><div><b>{{ kpi.tags }}</b><span>TAGs émis</span><small>sur la période</small></div></div>

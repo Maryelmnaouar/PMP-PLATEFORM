@@ -25,7 +25,7 @@
   <div class="field"><label class="lbl">Ligne</label><select name="line" onchange="this.form.submit()"><option value="">Toutes</option>{% for l in lines %}<option value="{{ l.id }}" {{ 'selected' if f.line==l.id|string }}>{{ l.name }}</option>{% endfor %}</select></div>
   <div class="field"><label class="lbl">SGA</label><select name="sga" onchange="this.form.submit()"><option value="">Toutes</option>{% for s in sgas %}<option value="{{ s.id }}" {{ 'selected' if f.sga==s.id|string }}>{{ s.name }}</option>{% endfor %}</select></div>
   <div class="field"><label class="lbl">Mois</label><input type="month" name="month" value="{{ f.month }}" onchange="this.form.submit()"></div>
-  <a class="btn grey" href="?">Réinitialiser</a>
+  <a class="btn grey" href="?_reset=1">Réinitialiser</a>
   {% if can('tbd_edit') %}<a class="btn dark" href="{{ url_for('tbd_input', plant=f.plant, line=f.line, sga=f.sga, month=f.month) }}">Saisir les données</a>{% endif %}
 </form>
 <p class="small muted" style="margin-top:-6px"><span class="chip auto">Plateforme</span> calculé automatiquement · <span class="chip man">Saisie</span> renseigné manuellement · YTD = du 1er janvier à la fin du mois choisi.</p>

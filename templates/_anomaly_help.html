@@ -1,0 +1,10 @@
+<div class="modal-bg" id="modal-anomaly"><div class="modal" style="max-width:640px">
+  <h3>Types d'anomalie — exemples</h3>
+  <div class="anomaly-help">
+    {% for a in ANOMALY_TYPES %}
+    <div class="ah-block"><div class="ah-title">{{ a }}{% if ANOMALY_FORCED_TYPE.get(a) %} <span class="ah-forced" style="background:{{ {'SAFETY':'#f5c400','RCM':'#d71920'}[ANOMALY_FORCED_TYPE[a]] }};color:{{ '#17202b' if ANOMALY_FORCED_TYPE[a]=='SAFETY' else '#fff' }}">{{ 'Étiquette jaune (Safety) obligatoire' if ANOMALY_FORCED_TYPE[a]=='SAFETY' else 'Étiquette rouge (RCM) obligatoire' }}</span>{% endif %}</div>
+      <ul>{% for ex in ANOMALY_EXAMPLES.get(a, []) %}<li>{{ ex }}</li>{% endfor %}</ul></div>
+    {% endfor %}
+  </div>
+  <div class="row"><button type="button" class="btn grey" onclick="closeModal('modal-anomaly')">Fermer</button></div>
+</div></div>

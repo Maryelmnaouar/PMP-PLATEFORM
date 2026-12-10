@@ -493,3 +493,24 @@ document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click'
     below[el.name].forEach(n => { const c = form.elements[n]; if (c && c.tagName === 'SELECT') c.value = ''; });
   }, true);
 })();
+
+// Type d'anomalie qui impose la couleur de l'étiquette : condition dangereuse → Safety (jaune), HTR → RCM (rouge)
+(function () {
+  document.querySelectorAll('select[name=anomaly_type][data-forced]').forEach(sel => {
+    let map = {};
+    try { map = JSON.parse(sel.dataset.forced); } catch (e) { return; }
+    const form = sel.closest('form'), note = form.querySelector('.forced-note');
+    const apply = () => {
+      const forced = map[sel.value];
+      form.querySelectorAll('input[name=type]').forEach(r => {
+        if (forced) { r.checked = r.value === forced; r.disabled = r.value !== forced; }
+        else { r.disabled = false; }
+        r.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      if (note) note.textContent = forced ? (forced === 'SAFETY' ? T('Condition dangereuse : étiquette jaune (Safety) obligatoire.')
+                                                                 : T("Zone difficile d'accès : étiquette rouge (RCM) obligatoire.")) : '';
+    };
+    sel.addEventListener('change', apply);
+    apply();
+  });
+})();
