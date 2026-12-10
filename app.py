@@ -2598,9 +2598,37 @@ def form_people(with_sgas=True):
              + uc + " ORDER BY u.role, u.name", ua)
 
 
+def people_links(uids):
+    """Rattachements des personnes : SGA, lignes (choisies ou de leurs SGA) et usines."""
+    out = {u: {"sgas": set(), "sga_lines": set(), "lines": set(), "lplants": set(), "plants": set()} for u in uids}
+    if not uids:
+        return out
+    uc, ua = in_clause("x.user_id", list(uids))
+    for r in q("SELECT x.user_id, s.id, s.line_id FROM user_sga x JOIN sga s ON s.id=x.sga_id WHERE " + uc, ua):
+        out[r["user_id"]]["sgas"].add(r["id"]); out[r["user_id"]]["sga_lines"].add(r["line_id"])
+    for r in q("SELECT x.user_id, l.id, l.plant_id FROM user_lines x JOIN lines l ON l.id=x.line_id WHERE " + uc, ua):
+        out[r["user_id"]]["lines"].add(r["id"]); out[r["user_id"]]["lplants"].add(r["plant_id"])
+    for r in q("SELECT x.user_id, x.plant_id FROM user_plants x WHERE " + uc, ua):
+        out[r["user_id"]]["plants"].add(r["plant_id"])
+    return out
+
+
+app.jinja_env.globals["people_links"] = people_links
+
+
+def person_fits(link, eq):
+    """Un opérateur est proposé pour une machine s'il est rattaché à sa SGA ; sans SGA (personne ou machine),
+    il suffit d'être rattaché à la ligne. Même règle que le filtre du formulaire (JavaScript)."""
+    line_ok = eq["line_id"] in link["lines"] or (eq["plant_id"] not in link["lplants"] and eq["plant_id"] in link["plants"])
+    if eq["sga_id"]:
+        return eq["sga_id"] in link["sgas"] or (not link["sgas"] and line_ok)
+    return line_ok or eq["line_id"] in link["sga_lines"]
+
+
 def checklist_form(cl=None):
     equipment = form_equipment()
     users = form_people()
+    links = people_links([u["id"] for u in users])
     if request.method == "POST":
         f = request.form
         rows, errors = item_rows_from_form(f)
@@ -2615,11 +2643,16 @@ def checklist_form(cl=None):
                 resp.append(uid)
         if any(uid not in [u["id"] for u in users] for uid in resp):
             errors.append("Personne hors de votre périmètre.")
+        eq_row = next((e for e in equipment if e["id"] == _int(f.get("equipment_id"))), None)
+        if eq_row:
+            resp = [uid for uid in resp if uid in links and person_fits(links[uid], eq_row)]
         if errors:
             for er in errors:
                 flash(er, "error")
-            return render_template("checklist_form.html", cl=cl, v=f, items=rows, equipment=equipment, users=users, resp_ids=resp)
-        vals = (f["name"].strip(), f["equipment_id"], f.get("machine_state", ""), int(f.get("people") or 1), f.get("sop_url", "").strip(),
+            return render_template("checklist_form.html", cl=cl, v=f, items=rows, equipment=equipment, users=users, resp_ids=resp,
+                                   links=links)
+        vals = (f["name"].strip(), f["equipment_id"], f.get("machine_state", ""), int(f.get("people") or 1),
+                (f.get("sop_url") or (cl["sop_url"] if cl else "") or "").strip(),
                 f.get("activity_type", "AM"), resp[0] if resp else None, 1 if f.get("active", "1") == "1" else 0)
         if cl:
             ex("UPDATE checklists SET name=?, equipment_id=?, machine_state=?, people=?, sop_url=?, activity_type=?, assigned_to=?, active=? "
@@ -2640,7 +2673,7 @@ def checklist_form(cl=None):
     v = dict(cl) if cl else {"people": 1, "activity_type": "AM", "active": 1, "equipment_id": request.args.get("equipment_id", "")}
     items = [dict(i) for i in q("SELECT * FROM checklist_items WHERE checklist_id=? ORDER BY position", (cl["id"],))] if cl else []
     return render_template("checklist_form.html", cl=cl, v=v, items=items, equipment=equipment, users=users,
-                           resp_ids=cl_people(cl["id"]) if cl else [])
+                           resp_ids=cl_people(cl["id"]) if cl else [], links=links)
 
 
 def cl_people(cid):

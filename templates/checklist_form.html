@@ -13,14 +13,14 @@
     <div class="field"><label class="lbl" for="cl-line">Ligne *</label><select id="cl-line" required><option value="">— Choisir la ligne —</option>
       {% for lg in eq_lines|sort(attribute='list.0.line_name') %}<option value="{{ lg.grouper }}">{{ lg.list[0].line_name }}{% if multi_plant %} — {{ lg.list[0].plant_name }}{% endif %}</option>{% endfor %}</select></div>
     {% endif %}
-    <div class="field"><label class="lbl">Machine *</label><select name="equipment_id" id="cl-equipment" required><option value="">— Choisir la machine —</option>{% for grp in equipment|groupby('line_id') %}<optgroup label="{{ grp.list[0].line_name }}" data-line="{{ grp.grouper }}">{% for e in grp.list %}<option value="{{ e.id }}" {{ 'selected' if v.equipment_id|string==e.id|string }}>{{ e.reference }} · {{ e.name|short }} ({{ e.sga_name or 'sans SGA' }})</option>{% endfor %}</optgroup>{% endfor %}</select></div>
+    <div class="field"><label class="lbl">Machine *</label><select name="equipment_id" id="cl-equipment" required><option value="">— Choisir la machine —</option>{% for grp in equipment|groupby('line_id') %}<optgroup label="{{ grp.list[0].line_name }}" data-line="{{ grp.grouper }}">{% for e in grp.list %}<option value="{{ e.id }}" data-line="{{ e.line_id }}" data-sga="{{ e.sga_id or '' }}" data-plant="{{ e.plant_id }}" {{ 'selected' if v.equipment_id|string==e.id|string }}>{{ e.reference }} · {{ e.name|short }} ({{ e.sga_name or 'sans SGA' }})</option>{% endfor %}</optgroup>{% endfor %}</select></div>
     {% set rids = resp_ids if resp_ids is defined else (cl_people(cl.id) if cl else []) %}
+    {% set lk = links if links is defined else people_links(users|map(attribute='id')|list) %}
     <div class="field" style="grid-column:span 2"><label class="lbl">Responsables par défaut <span class="muted">(un ou plusieurs — les tâches sont réparties entre eux)</span></label>
-      <div class="resp-box">{% for u in users %}<label class="resp-item"><input type="checkbox" name="responsibles" value="{{ u.id }}" {{ 'checked' if u.id in rids }}> {{ u.name }} <span class="muted small">· {{ u.role|t }}</span></label>{% else %}<span class="small muted">Aucun opérateur dans votre périmètre.</span>{% endfor %}</div></div>
+      <div class="resp-box">{% for u in users %}{% set L = lk[u.id] %}<label class="resp-item" data-sgas="{{ L.sgas|join(',') }}" data-sga-lines="{{ L.sga_lines|join(',') }}" data-lines="{{ L.lines|join(',') }}" data-lplants="{{ L.lplants|join(',') }}" data-plants="{{ L.plants|join(',') }}"><input type="checkbox" name="responsibles" value="{{ u.id }}" {{ 'checked' if u.id in rids }}> {{ u.name }} <span class="muted small">· {{ u.role|t }}</span></label>{% endfor %}<span class="small muted" id="resp-empty">Choisissez d'abord la machine.</span></div></div>
     <div class="field"><label class="lbl">État machine</label><select name="machine_state">{% for m in MACHINE_STATES %}<option {{ 'selected' if v.machine_state==m }}>{{ m }}</option>{% endfor %}</select></div>
     <div class="field"><label class="lbl">Nombre de personnes</label><input type="number" min="1" name="people" value="{{ v.people or 1 }}"></div>
     <div class="field"><label class="lbl">Type d'activité</label><select name="activity_type"><option value="AM" {{ 'selected' if v.activity_type=='AM' }}>AM (opérateur)</option><option value="RCM" {{ 'selected' if v.activity_type=='RCM' }}>RCM (maintenance)</option></select></div>
-    <div class="field" style="grid-column:span 2"><label class="lbl">SOP — lien Google Drive vers le PDF standard</label><input type="url" name="sop_url" value="{{ v.sop_url or '' }}" placeholder="https://drive.google.com/file/d/…/view"></div>
     <div class="field"><label class="lbl">Statut</label><select name="active"><option value="1" {{ 'selected' if v.active|string != '0' }}>Active</option><option value="0" {{ 'selected' if v.active|string == '0' }}>Désactivée</option></select></div>
   </div>
   <h3 style="margin:8px 0 10px">Tâches à réaliser</h3>
@@ -71,6 +71,28 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   };
   eq.addEventListener('change', docFilter);
+  // responsables : seulement les opérateurs rattachés à la ligne et à la SGA de la machine
+  const set = v => new Set((v || '').split(',').filter(Boolean));
+  const respFilter = () => {
+    const o = eq.selectedOptions[0], empty = document.getElementById('resp-empty');
+    const m = o && o.value ? {line: o.dataset.line, sga: o.dataset.sga, plant: o.dataset.plant} : null;
+    let shown = 0;
+    document.querySelectorAll('.resp-item').forEach(l => {
+      let ok = false;
+      if (m) {
+        const sgas = set(l.dataset.sgas), lines = set(l.dataset.lines), lplants = set(l.dataset.lplants), plants = set(l.dataset.plants);
+        const lineOk = lines.has(m.line) || (!lplants.has(m.plant) && plants.has(m.plant));
+        ok = m.sga ? (sgas.has(m.sga) || (!sgas.size && lineOk)) : (lineOk || set(l.dataset.sgaLines).has(m.line));
+      }
+      l.style.display = ok ? '' : 'none';
+      if (!ok) l.querySelector('input').checked = false; else shown++;
+    });
+    empty.textContent = m ? (shown ? '' : T('Aucun opérateur rattaché à cette ligne / SGA.')) : T("Choisissez d'abord la machine.");
+    empty.style.display = shown ? 'none' : '';
+  };
+  eq.addEventListener('change', respFilter);
+  const lsel = document.getElementById('cl-line'); if (lsel) lsel.addEventListener('change', () => setTimeout(respFilter, 0));
+  respFilter();
   document.getElementById('add-row').addEventListener('click', docFilter);
   docFilter();
 });

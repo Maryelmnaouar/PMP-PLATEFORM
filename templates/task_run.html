@@ -9,7 +9,7 @@
   <div class="card" style="border:2px solid var(--blue)">
     <div class="card-h">
       <h3>{{ task_pill(t.status) }} Échéance : {{ t.due_date|d }}</h3>
-      {% if t.sop_url %}<a class="btn ghost" href="{{ t.sop_url }}" target="_blank">📄 Ouvrir le SOP (Drive)</a>{% else %}<span class="small muted">Pas de SOP lié</span>{% endif %}
+      {% if t.sop_url %}<a class="btn ghost" href="{{ t.sop_url }}" target="_blank">📄 Ouvrir le SOP (Drive)</a>{% endif %}
     </div>
     {% if t.reject_comment and t.status=='À réaliser' %}<div class="flash error">Tâche rejetée par le chef d'équipe : {{ t.reject_comment }}</div>{% endif %}
     {% if t.countermeasure %}<div class="flash success" style="background:#e3f1ea">Contre-mesure : {{ t.countermeasure }}</div>{% endif %}
