@@ -22,8 +22,9 @@
     <div class="field"><label class="lbl">Statut</label><select name="active"><option value="1" {{ 'selected' if v.active|string != '0' }}>Active</option><option value="0" {{ 'selected' if v.active|string == '0' }}>Désactivée</option></select></div>
   </div>
   <h3 style="margin:8px 0 10px">Tâches à réaliser</h3>
+  {% set eq_docs = form_docs(equipment) %}
   <div class="tbl-wrap"><table id="items-table">
-    <tr><th style="width:15%">Organe</th><th style="width:13%">Type *</th><th>Tâche à réaliser *</th><th style="width:15%">Outillage</th><th style="width:8%">Temps (min) *</th><th style="width:12%">Fréquence *</th><th></th></tr>
+    <tr><th style="width:15%">Organe</th><th style="width:13%">Type *</th><th>Tâche à réaliser *</th><th style="width:15%">Outillage</th><th style="width:8%">Temps (min) *</th><th style="width:12%">Fréquence *</th><th style="width:15%">SOP / fiche technique</th><th></th></tr>
     {% for it in (items or [{}]) %}
     <tr class="item-row">
       <td><input type="hidden" name="item_id" value="{{ it.id or '' }}"><select name="item_organe" class="organe-select" data-organes-for="cl-equipment" data-current="{{ it.organe or '' }}"><option value="{{ it.organe or '' }}">{{ it.organe or '— Organe —' }}</option></select></td>
@@ -32,6 +33,7 @@
       <td><input type="text" name="item_tooling" value="{{ it.tooling or '' }}" placeholder="Ex. chiffon, clé de 13"></td>
       <td><input type="number" min="1" name="item_duration" value="{{ it.duration_min or 5 }}"></td>
       <td><select name="item_frequency">{% for fq in FREQUENCIES %}<option {{ 'selected' if (it.frequency or 'Hebdomadaire')==fq }}>{{ fq }}</option>{% endfor %}</select></td>
+      <td><select name="item_doc" class="doc-select"><option value="">— Aucun —</option>{% for d in eq_docs %}<option value="{{ d.id }}" data-eq="{{ d.equipment_id }}" {{ 'selected' if it.doc_id == d.id }}>{{ dict(DOC_TYPES)[d.doc_type]|t }} · {{ d.title }}</option>{% endfor %}</select></td>
       <td><button type="button" class="btn grey sm del-row" title="Supprimer la tâche">✕</button></td>
     </tr>
     {% endfor %}
@@ -53,8 +55,20 @@ document.addEventListener('DOMContentLoaded', () => {
     tr.querySelector('[name=item_type]').value = src.querySelector('[name=item_type]').value;
     tr.querySelector('[name=item_organe]').value = '';
     tr.querySelector('[name=item_frequency]').value = src.querySelector('[name=item_frequency]').value;
+    tr.querySelector('[name=item_doc]').value = '';
     src.after(tr); bind(tr); tr.querySelector('[name=item_text]').focus(); total();
   };
   total();
+  // documents proposés : seulement ceux de la machine choisie
+  const docFilter = () => {
+    const id = eq.value;
+    tbl.querySelectorAll('.doc-select').forEach(sel => {
+      sel.querySelectorAll('option[data-eq]').forEach(o => { const show = o.dataset.eq === id; o.hidden = !show; o.disabled = !show; });
+      if (sel.selectedOptions[0] && sel.selectedOptions[0].disabled) sel.value = '';
+    });
+  };
+  eq.addEventListener('change', docFilter);
+  document.getElementById('add-row').addEventListener('click', docFilter);
+  docFilter();
 });
 {% endblock %}

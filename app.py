@@ -13,7 +13,7 @@ import datetime as dt
 from functools import wraps
 
 from flask import (Flask, render_template, request, redirect, url_for, flash,
-                   session, abort, g, jsonify, send_from_directory)
+                   session, abort, g, jsonify, send_from_directory, send_file)
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -540,6 +540,15 @@ def migrate_63(conn, upgrade=False):
     conn.commit()
 
 
+def migrate_doc_files(conn):
+    """PDF stockés dans l'application (documents) et document lié à chaque tâche de checklist."""
+    for table, col in (("documents", "file TEXT"), ("documents", "size INTEGER"), ("checklist_items", "doc_id INTEGER")):
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(%s)" % table).fetchall()]
+        if col.split()[0] not in cols:
+            conn.execute("ALTER TABLE %s ADD COLUMN %s" % (table, col))
+    conn.commit()
+
+
 def migrate_i18n(conn):
     """Langue de l'interface choisie par chaque utilisateur (colonne ajoutée si absente)."""
     cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
@@ -591,6 +600,7 @@ def init_db():
             migrate_concours(conn)
             migrate_tbd(conn)
             migrate_i18n(conn)
+            migrate_doc_files(conn)
             conn.close()
             return
         if row and row[0] in MIGRATABLE_VERSIONS:
@@ -605,6 +615,7 @@ def init_db():
             migrate_concours(conn)
             migrate_tbd(conn)
             migrate_i18n(conn)
+            migrate_doc_files(conn)
             conn.execute("UPDATE meta SET value=? WHERE key='schema'", (SCHEMA_VERSION,))
             conn.commit()
             conn.close()
@@ -628,6 +639,7 @@ def init_db():
     migrate_concours(conn)
     migrate_tbd(conn)
     migrate_i18n(conn)
+    migrate_doc_files(conn)
     conn.commit()
     conn.close()
 
@@ -1621,7 +1633,9 @@ def task_run(task_id):
     t = load_task(task_id)
     if not can_view_task(t):
         abort(403)
-    items = q("SELECT i.*, tg.tag_code FROM task_items i LEFT JOIN tags tg ON tg.id=i.tag_id WHERE i.task_id=? ORDER BY i.position", (task_id,))
+    items = q("""SELECT i.*, tg.tag_code, d.id doc_id, d.title doc_title, d.doc_type doc_type, d.file, d.url FROM task_items i
+                 LEFT JOIN tags tg ON tg.id=i.tag_id LEFT JOIN checklist_items ci ON ci.id=i.checklist_item_id
+                 LEFT JOIN documents d ON d.id=ci.doc_id WHERE i.task_id=? ORDER BY i.position""", (task_id,))
     editable = t["assigned_to"] == g.user["id"] and t["status"] in TASK_OPEN and can("tasks_exec")
     docs = q("SELECT * FROM documents WHERE equipment_id=? ORDER BY doc_type", (t["equipment_id"],))
     return render_template("task_run.html", t=t, items=items, editable=editable, docs=docs,
@@ -2508,6 +2522,7 @@ def item_rows_from_form(f):
     ids, texts = f.getlist("item_id"), f.getlist("item_text")
     organes, types, tools = f.getlist("item_organe"), f.getlist("item_type"), f.getlist("item_tooling")
     durs, freqs = f.getlist("item_duration"), f.getlist("item_frequency")
+    docs = f.getlist("item_doc")
     for i, txt in enumerate(texts):
         txt = (txt or "").strip()
         if not txt:
@@ -2521,7 +2536,8 @@ def item_rows_from_form(f):
         if typ not in CIL or fq not in FREQUENCIES or not dur:
             errors.append("Tâche « %s » : type, temps de réalisation et fréquence sont obligatoires." % txt[:40])
         rows.append({"id": ids[i] if i < len(ids) else "", "text": txt, "organe": (organes[i] if i < len(organes) else "").strip(),
-                     "cil_type": typ, "tooling": (tools[i] if i < len(tools) else "").strip(), "duration_min": dur, "frequency": fq})
+                     "cil_type": typ, "tooling": (tools[i] if i < len(tools) else "").strip(), "duration_min": dur, "frequency": fq,
+                     "doc_id": _int(docs[i]) if i < len(docs) else None})
     if not rows:
         errors.append("Ajoutez au moins une tâche.")
     return rows, errors
@@ -2529,15 +2545,18 @@ def item_rows_from_form(f):
 
 def save_items(cid, rows):
     keep = []
+    cl = q("SELECT equipment_id FROM checklists WHERE id=?", (cid,), one=True)
+    ok_docs = {r["id"] for r in q("SELECT id FROM documents WHERE equipment_id=?", (cl["equipment_id"] if cl else 0,))}
     for pos, r in enumerate(rows, 1):
-        vals = (pos, r["text"], r["organe"], r["cil_type"], r["tooling"], r["duration_min"], r["frequency"])
+        doc = r.get("doc_id") if r.get("doc_id") in ok_docs else None
+        vals = (pos, r["text"], r["organe"], r["cil_type"], r["tooling"], r["duration_min"], r["frequency"], doc)
         if r["id"] and q("SELECT 1 FROM checklist_items WHERE id=? AND checklist_id=?", (r["id"], cid), one=True):
-            ex("UPDATE checklist_items SET position=?, text=?, organe=?, cil_type=?, tooling=?, duration_min=?, frequency=? WHERE id=?",
+            ex("UPDATE checklist_items SET position=?, text=?, organe=?, cil_type=?, tooling=?, duration_min=?, frequency=?, doc_id=? WHERE id=?",
                vals + (r["id"],))
             keep.append(int(r["id"]))
         else:
-            keep.append(ex("INSERT INTO checklist_items(position,text,organe,cil_type,tooling,duration_min,frequency,checklist_id) "
-                           "VALUES(?,?,?,?,?,?,?,?)", vals + (cid,)))
+            keep.append(ex("INSERT INTO checklist_items(position,text,organe,cil_type,tooling,duration_min,frequency,doc_id,checklist_id) "
+                           "VALUES(?,?,?,?,?,?,?,?,?)", vals + (cid,)))
     clause, args = in_clause("id", keep)
     ex("DELETE FROM checklist_items WHERE checklist_id=? AND NOT (" + clause + ")", [cid] + args)
 
@@ -2856,6 +2875,49 @@ def documentation():
                            all_equipment=form_equipment())
 
 
+DOC_MAX_MB = int(os.environ.get("DOC_MAX_MB", "15"))   # taille maximale d'un PDF envoyé
+
+
+def doc_href(d):
+    """Lien d'ouverture d'un document : le PDF stocké dans l'application, sinon le lien externe."""
+    if not d:
+        return ""
+    if d["file"]:
+        return url_for("doc_file", doc_id=d["id"])
+    return d["url"] or ""
+
+
+app.jinja_env.globals["doc_href"] = doc_href
+
+
+def form_docs(equipment):
+    """Documents (SOP, OPL, fiches techniques) des machines proposées dans un formulaire."""
+    ec, ea = in_clause("equipment_id", [e["id"] for e in equipment])
+    return q("SELECT id, equipment_id, title, doc_type FROM documents WHERE " + ec + " ORDER BY doc_type, title", ea)
+
+
+app.jinja_env.globals["form_docs"] = form_docs
+
+
+def save_pdf(file):
+    """Enregistre un PDF envoyé (disque + PostgreSQL). Renvoie (nom, taille) ou (None, message d'erreur)."""
+    if not (file and file.filename):
+        return None, ""
+    if os.path.splitext(file.filename)[1].lower() != ".pdf":
+        return None, "Le fichier doit être un PDF."
+    data = file.read()
+    if not data.startswith(b"%PDF"):
+        return None, "Le fichier doit être un PDF."
+    if len(data) > DOC_MAX_MB * 1024 * 1024:
+        return None, "PDF trop lourd (%d Mo maximum)." % DOC_MAX_MB
+    name = secure_filename("doc_%s_%s.pdf" % (dt.datetime.now().strftime("%Y%m%d%H%M%S%f"), g.user["id"]))
+    path = os.path.join(UPLOADS, name)
+    with open(path, "wb") as fh:
+        fh.write(data)
+    pg_store.save_file(name, path)
+    return name, len(data)
+
+
 @app.route("/documentation/add", methods=["POST"])
 @require("docs_manage")
 def doc_add():
@@ -2866,11 +2928,36 @@ def doc_add():
     elif not e or not line_allowed(e["line_id"]):
         abort(404)
     else:
-        ex("INSERT INTO documents(equipment_id,title,doc_type,version,owner,url,updated_at) VALUES(?,?,?,?,?,?,?)",
-           (f["equipment_id"], f["title"], f.get("doc_type", "SOP"), f.get("version", "1.0"), f.get("owner", ""),
-            f.get("url", ""), now()))
-        flash("Document ajouté.", "success")
+        name, size = save_pdf(request.files.get("pdf"))
+        url = (f.get("url") or "").strip()
+        if name is None and size:
+            flash(size, "error")
+        elif not name and not url:
+            flash("Choisissez le fichier PDF à télécharger.", "error")
+        else:
+            ex("INSERT INTO documents(equipment_id,title,doc_type,version,owner,url,file,size,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
+               (f["equipment_id"], f["title"], f.get("doc_type", "SOP"), f.get("version", "1.0"), f.get("owner", ""),
+                "" if name else url, name, size if name else None, now()))
+            flash("Document ajouté.", "success")
     return redirect(url_for("documentation", equipment=f.get("equipment_id", "")))
+
+
+@app.route("/documentation/<int:doc_id>/pdf")
+def doc_file(doc_id):
+    d = q("SELECT d.*, e.line_id eq_line_id FROM documents d JOIN equipment e ON e.id=d.equipment_id WHERE d.id=?", (doc_id,), one=True) or abort(404)
+    ensure_line(d["eq_line_id"])
+    if not d["file"]:
+        abort(404)
+    path = os.path.join(UPLOADS, os.path.basename(d["file"]))
+    if not os.path.exists(path) and pg_store.enabled():
+        data = pg_store.read_file(d["file"])
+        if data:
+            with open(path, "wb") as fh:
+                fh.write(data)
+    if not os.path.exists(path):
+        abort(404)
+    title = secure_filename(d["title"]) or "document"
+    return send_file(path, mimetype="application/pdf", as_attachment=False, download_name=title + ".pdf")
 
 
 @app.route("/documentation/<int:doc_id>/delete", methods=["POST"])
@@ -2878,7 +2965,10 @@ def doc_add():
 def doc_delete(doc_id):
     d = q("SELECT d.*, e.line_id eq_line_id FROM documents d JOIN equipment e ON e.id=d.equipment_id WHERE d.id=?", (doc_id,), one=True) or abort(404)
     ensure_line(d["eq_line_id"])
+    ex("UPDATE checklist_items SET doc_id=NULL WHERE doc_id=?", (doc_id,))
     ex("DELETE FROM documents WHERE id=?", (doc_id,))
+    if d["file"]:
+        drop_photo_files([d["file"]])
     flash("Document supprimé.", "success")
     return redirect(url_for("documentation", equipment=d["equipment_id"]))
 
@@ -3429,6 +3519,13 @@ def purge_equipment(eq_ids):
         cl_ids += _ids("SELECT id FROM checklists WHERE equipment_id IN (%s)" % marks, part)
     purge_tags(tag_ids)
     _run_in("DELETE FROM tbd_values WHERE equipment_id IN (%s)", list(eq_ids))
+    doc_files = []
+    for i in range(0, len(eq_ids), 500):
+        part = eq_ids[i:i + 500]
+        doc_files += [r["file"] for r in q("SELECT file FROM documents WHERE file IS NOT NULL AND equipment_id IN (%s)"
+                                             % ",".join("?" * len(part)), part)]
+    if doc_files:
+        drop_photo_files(doc_files)
     if cl_ids:
         _run_in("DELETE FROM task_items WHERE task_id IN (SELECT id FROM tasks WHERE checklist_id IN (%s))", cl_ids)
         _run_in("DELETE FROM tasks WHERE checklist_id IN (%s)", cl_ids)
@@ -3780,6 +3877,7 @@ def admin_photos():
     rows, statuses = _photo_selection(args)
     all_photos = q("SELECT photo FROM tags WHERE photo IS NOT NULL AND photo!=''")
     referenced = {r["photo"] for r in all_photos}
+    kept_docs = {r["file"] for r in q("SELECT file FROM documents WHERE file IS NOT NULL")}
     local = set(os.listdir(UPLOADS)) if os.path.isdir(UPLOADS) else set()
     usage, remote = None, set()
     if pg_store.enabled():
@@ -3788,7 +3886,7 @@ def admin_photos():
             remote = set(pg_store.list_files())
         except Exception as e:
             flash("Lecture de PostgreSQL impossible : %s" % e, "error")
-    orphans = sorted((local | remote) - referenced)
+    orphans = sorted((local | remote) - referenced - kept_docs)
     stats = dict(n_all=len(referenced), size_all=sum(_photo_size(p) for p in referenced),
                  n_sel=len(rows), size_sel=sum(_photo_size(r["photo"]) for r in rows),
                  n_orphans=len(orphans), size_orphans=sum(_photo_size(p) for p in orphans),
@@ -3985,6 +4083,7 @@ def admin_photos_orphans():
     if not is_admin():
         abort(403)
     referenced = {r["photo"] for r in q("SELECT photo FROM tags WHERE photo IS NOT NULL AND photo!=''")}
+    referenced |= {r["file"] for r in q("SELECT file FROM documents WHERE file IS NOT NULL")}
     local = set(os.listdir(UPLOADS)) if os.path.isdir(UPLOADS) else set()
     remote = set(pg_store.list_files()) if pg_store.enabled() else set()
     orphans = sorted((local | remote) - referenced)

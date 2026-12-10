@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Documentation{% endblock %}
 {% block heading %}Documentation par hiérarchie{% endblock %}
-{% block subheading %}Usine → Ligne → SGA → Équipement : SOP, OPL, checklists et fiches techniques (liens Drive){% endblock %}
+{% block subheading %}Usine → Ligne → SGA → Équipement : SOP, OPL, checklists et fiches techniques (PDF){% endblock %}
 {% block content %}
 <div class="grid" style="grid-template-columns:320px minmax(0,1fr)">
   <div class="card tree">
@@ -34,8 +34,8 @@
       <div class="tbl-wrap"><table>
         <tr><th>Document</th><th>Type</th><th>Version</th><th>Mise à jour</th><th>Responsable</th><th></th></tr>
         {% for d in docs if not dtype or d.doc_type==dtype %}
-        <tr><td><span class="doc-ic" style="background:{{ {'SOP':'#d71920','OPL':'#f08a00','TECH':'#1687e8'}.get(d.doc_type,'#17a45a') }}">{{ d.doc_type }}</span>{{ d.title }}</td><td>{{ dict(DOC_TYPES)[d.doc_type] }}</td><td>v{{ d.version }}</td><td>{{ d.updated_at|d }}</td><td>{{ d.owner }}</td>
-          <td style="white-space:nowrap"><a class="btn ghost sm" href="{{ d.url }}" target="_blank">Ouvrir</a>
+        <tr><td><span class="doc-ic" style="background:{{ {'SOP':'#d71920','OPL':'#f08a00','TECH':'#1687e8'}.get(d.doc_type,'#17a45a') }}">{{ d.doc_type }}</span>{{ d.title }}</td><td>{{ dict(DOC_TYPES)[d.doc_type] }}</td><td>v{{ d.version }}{% if d.file %} <span class="small muted">· PDF{% if d.size %} {{ (d.size / 1048576)|round(1) }} Mo{% endif %}</span>{% endif %}</td><td>{{ d.updated_at|d }}</td><td>{{ d.owner }}</td>
+          <td style="white-space:nowrap">{% if doc_href(d) %}<a class="btn ghost sm" href="{{ doc_href(d) }}" target="_blank">Ouvrir</a>{% endif %}
           {% if can('docs_manage') %}<form class="inline" method="post" action="{{ url_for('doc_delete', doc_id=d.id) }}" onsubmit="return confirm('Supprimer ce document ?')"><button class="btn grey sm">✕</button></form>{% endif %}</td></tr>
         {% endfor %}
         {% if not dtype or dtype=='CHECK' %}{% for c in cls %}
@@ -44,13 +44,13 @@
       </table></div>
     </div>
     {% if can('docs_manage') %}
-    <form class="card" method="post" action="{{ url_for('doc_add') }}">
+    <form class="card" method="post" action="{{ url_for('doc_add') }}" enctype="multipart/form-data">
       <h3>Ajouter un document</h3><input type="hidden" name="equipment_id" value="{{ eq.id }}">
       <div class="grid g4">
         <div class="field" style="grid-column:span 2"><label class="lbl">Titre *</label><input type="text" name="title" required></div>
         <div class="field"><label class="lbl">Type</label><select name="doc_type">{% for k,l in DOC_TYPES if k!='CHECK' %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
         <div class="field"><label class="lbl">Version</label><input type="text" name="version" value="1.0"></div>
-        <div class="field" style="grid-column:span 3"><label class="lbl">Lien Google Drive (PDF)</label><input type="url" name="url" placeholder="https://drive.google.com/…"></div>
+        <div class="field" style="grid-column:span 3"><label class="lbl">Fichier PDF * <span class="muted">(15 Mo maximum)</span></label><input type="file" name="pdf" accept="application/pdf,.pdf" required></div>
         <div class="field"><label class="lbl">Responsable</label><input type="text" name="owner" value="Maintenance"></div>
       </div>
       <button class="btn">Ajouter</button>
