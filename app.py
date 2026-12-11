@@ -592,6 +592,8 @@ def migrate_cl_people(conn):
             conn.execute("ALTER TABLE %s ADD COLUMN expected TEXT" % table)
         if "people" not in cols:
             conn.execute("ALTER TABLE %s ADD COLUMN people INTEGER" % table)
+        if table == "task_items" and "actual_min" not in cols:
+            conn.execute("ALTER TABLE task_items ADD COLUMN actual_min INTEGER")   # durée réelle déclarée pour ce point
     if not conn.execute("SELECT 1 FROM meta WHERE key='item_people'").fetchone():
         # nombre de personnes : passe de la checklist à chaque tâche
         conn.execute("UPDATE checklist_items SET people=COALESCE((SELECT c.people FROM checklists c WHERE c.id=checklist_items.checklist_id), 1) "
@@ -1885,7 +1887,19 @@ def task_item(task_id, item_id):
     t = load_task(task_id)
     if t["assigned_to"] != g.user["id"] or t["status"] not in TASK_OPEN:
         abort(403)
-    ex("UPDATE task_items SET ok=1, validated_at=? WHERE id=? AND task_id=?", (now(), item_id, task_id))
+    mins = _int(request.form.get("actual_min"))
+    if not mins or mins < 1 or mins > 1440:
+        flash("Renseignez la durée réelle de cette tâche (en minutes, entre 1 et 1440).", "error")
+        return redirect(url_for("task_run", task_id=task_id))
+    if request.form.get("nok"):
+        # non conforme : la durée est gardée, puis le TAG pré-rempli s'ouvre (le point sera marqué NOK à sa création)
+        it = q("SELECT * FROM task_items WHERE id=? AND task_id=?", (item_id, task_id), one=True) or abort(404)
+        ex("UPDATE task_items SET actual_min=? WHERE id=?", (mins, item_id))
+        if t["status"] == "À réaliser":
+            ex("UPDATE tasks SET status='En cours', started_at=? WHERE id=?", (now(), task_id))
+        return redirect(url_for("tag_new", equipment_id=t["equipment_id"], organe=(it["organe"] or t["organe"] or ""),
+                                description="Point non conforme : " + it["text"], task_item_id=item_id))
+    ex("UPDATE task_items SET ok=1, validated_at=?, actual_min=? WHERE id=? AND task_id=?", (now(), mins, item_id, task_id))
     if t["status"] == "À réaliser":
         ex("UPDATE tasks SET status='En cours', started_at=? WHERE id=?", (now(), task_id))
     return redirect(url_for("task_run", task_id=task_id))
@@ -1896,7 +1910,7 @@ def task_item_reset(task_id, item_id):
     t = load_task(task_id)
     if t["assigned_to"] != g.user["id"] or t["status"] not in TASK_OPEN:
         abort(403)
-    ex("UPDATE task_items SET ok=NULL, validated_at=NULL WHERE id=? AND task_id=? AND tag_id IS NULL", (item_id, task_id))
+    ex("UPDATE task_items SET ok=NULL, validated_at=NULL, actual_min=NULL WHERE id=? AND task_id=? AND tag_id IS NULL", (item_id, task_id))
     return redirect(url_for("task_run", task_id=task_id))
 
 
@@ -1909,10 +1923,8 @@ def task_finish(task_id):
     if pending:
         flash("Tous les points doivent être validés avant de terminer la tâche.", "error")
         return redirect(url_for("task_run", task_id=task_id))
-    dur = _int(request.form.get("duration_min"))
-    if not dur or dur < 1 or dur > 1440:
-        flash("Renseignez le temps réel passé sur la tâche (en minutes, entre 1 et 1440).", "error")
-        return redirect(url_for("task_run", task_id=task_id))
+    # durée de la tâche = somme des durées réelles déclarées point par point (durée standard pour un ancien point sans saisie)
+    dur = q("SELECT SUM(COALESCE(actual_min, duration_min, 0)) n FROM task_items WHERE task_id=?", (task_id,), one=True)["n"] or 1
     started = t["started_at"] or now()
     ex("UPDATE tasks SET status='Réalisée', completed_at=?, started_at=?, duration_min=?, reject_comment=NULL WHERE id=?",
        (now(), started, dur, task_id))
@@ -1930,7 +1942,7 @@ def confirm_task(task_id):
             flash("Un commentaire est obligatoire pour rejeter.", "error")
             return redirect(request.referrer or url_for("home"))
         ex("UPDATE tasks SET status='À réaliser', reject_comment=?, completed_at=NULL WHERE id=?", (comment, task_id))
-        ex("UPDATE task_items SET ok=NULL, validated_at=NULL WHERE task_id=? AND tag_id IS NULL", (task_id,))
+        ex("UPDATE task_items SET ok=NULL, validated_at=NULL, actual_min=NULL WHERE task_id=? AND tag_id IS NULL", (task_id,))
         flash("Tâche rejetée : elle revient chez %s." % t["user_name"], "success")
     else:
         ex("UPDATE tasks SET status='Confirmée', confirmed_by=?, confirmed_at=? WHERE id=?", (g.user["id"], now(), task_id))

@@ -19,12 +19,15 @@
       <div class="txt">{{ i.position }}. {{ i.text }}
         {% if true %}<div class="small muted" style="margin-top:3px">{{ cil_badge(i.cil_type) if i.cil_type }}{% if i.organe %} · Organe : <b>{{ i.organe }}</b>{% endif %}{% if i.tooling %} · Outillage : {{ i.tooling }}{% endif %}{% if i.duration_min %} · {{ i.duration_min }} min{% endif %} · 👥 <b>{{ i.people or 1 }}</b> pers.</div>{% endif %}{% if i.expected %}<div class="expected">🎯 Situation attendue : <b>{{ i.expected }}</b></div>{% endif %}{% if i.doc_id %}<a class="doc-link" href="{{ url_for('doc_file', doc_id=i.doc_id) if i.file else i.url }}" target="_blank"><span class="doc-ic" style="background:{{ {'SOP':'#d71920','OPL':'#f08a00','TECH':'#1687e8'}.get(i.doc_type,'#17a45a') }}">{{ i.doc_type }}</span>{{ i.doc_title }}</a>{% endif %}{% if i.tag_code %}<div class="small" style="color:var(--red)">Non conforme → <a href="{{ url_for('tag_detail', tag_id=i.tag_id) }}"><b>{{ i.tag_code }}</b></a></div>{% endif %}</div>
       {% if i.ok==1 %}
-        <span class="btn green sm">Validé {{ i.validated_at[11:16] }}</span>
+        <span class="btn green sm">Validé {{ i.validated_at[11:16] }}{% if i.actual_min %} · {{ i.actual_min }} min{% endif %}</span>
         {% if editable %}<form class="inline" method="post" action="{{ url_for('task_item_reset', task_id=t.id, item_id=i.id) }}"><button class="btn grey sm" title="Annuler">↺</button></form>{% endif %}
-      {% elif i.ok==0 %}<span class="btn red sm">NOK {{ i.validated_at[11:16] }}</span>
+      {% elif i.ok==0 %}<span class="btn red sm">NOK {{ i.validated_at[11:16] }}{% if i.actual_min %} · {{ i.actual_min }} min{% endif %}</span>
       {% elif editable %}
-        <form class="inline" method="post" action="{{ url_for('task_item', task_id=t.id, item_id=i.id) }}"><button class="btn sm">Valider</button></form>
-        <a class="btn red sm" href="{{ url_for('tag_new', equipment_id=t.equipment_id, organe=(i.organe or t.organe), description='Point non conforme : ' ~ i.text, task_item_id=i.id) }}">NOK → TAG</a>
+        <form class="inline item-form" method="post" action="{{ url_for('task_item', task_id=t.id, item_id=i.id) }}">
+          <label class="item-dur"><span>Durée (min) *</span><input type="number" name="actual_min" min="1" max="1440" step="1" required inputmode="numeric" value="{{ i.actual_min or '' }}" placeholder="{{ i.duration_min or '' }}"></label>
+          <button class="btn sm">Valider</button>
+          <button class="btn red sm" name="nok" value="1">NOK → TAG</button>
+        </form>
       {% endif %}
     </div>
     {% endfor %}
@@ -32,9 +35,7 @@
     <div class="row" style="margin-top:14px">
       <div class="sp"><div class="bar"><i style="width:{{ (100*n_ok/(items|length))|round|int if items else 0 }}%"></i></div><span class="small">{{ n_ok }} / {{ items|length }} points</span></div>
       {% if editable %}<form method="post" action="{{ url_for('task_finish', task_id=t.id) }}" class="finish-form">
-        <label class="small" style="display:block;margin-bottom:6px"><b>Temps réel passé (min) *</b>{% if t.std %} <span class="muted">· standard : {{ t.std }} min</span>{% endif %}
-          <input type="number" name="duration_min" min="1" max="1440" step="1" required inputmode="numeric" placeholder="ex. {{ t.std or 15 }}" style="display:block;width:100%;max-width:220px;margin-top:4px" {{ '' if all_done else 'disabled' }}>
-        </label>
+        <div class="small" style="margin-bottom:6px">Temps réel cumulé : <b>{{ items|map(attribute='actual_min')|select|sum }} min</b>{% if t.std %} <span class="muted">· standard : {{ t.std }} min</span>{% endif %}</div>
         <button class="btn {{ 'green' if all_done else 'grey' }} big" {{ '' if all_done else 'disabled' }}>Terminer la tâche</button></form>{% endif %}
     </div>
     {% if t.status in ('Réalisée','Confirmée') %}<p class="small muted">Terminée le {{ t.completed_at|dt }} · temps réel déclaré : <b>{{ t.duration_min }} min</b>{% if t.std %} (standard {{ t.std }} min){% endif %}{% if t.confirmed_at %} · confirmée le {{ t.confirmed_at|dt }}{% endif %}.</p>{% endif %}
@@ -42,7 +43,7 @@
   <div>
     <div class="card"><h3>Consignes</h3>
       <table><tr><td class="muted">État machine</td><td><b>{{ t.machine_state or '—' }}</b></td></tr><tr><td class="muted">Durée standard</td><td><b>{{ t.std }} min</b></td></tr><tr><td class="muted">Code checklist</td><td>{{ t.cl_code }}</td></tr></table>
-      <p class="small muted">« Valider » horodate chaque point. « NOK → TAG » ouvre un TAG pré-rempli (machine, organe, description) et le rattache au point.</p>
+      <p class="small muted">Chaque point demande sa durée réelle avant « Valider » ou « NOK » ; la durée de la tâche est leur somme. « Valider » horodate chaque point. « NOK → TAG » ouvre un TAG pré-rempli (machine, organe, description) et le rattache au point.</p>
     </div>
     <div class="card"><h3>Documents de l'équipement</h3>
       {% for d in docs %}<a class="row" style="padding:5px 0" href="{{ doc_href(d) }}" target="_blank"><span class="doc-ic" style="background:{{ {'SOP':'#d71920','OPL':'#f08a00','TECH':'#1687e8'}.get(d.doc_type,'#17a45a') }}">{{ d.doc_type }}</span><span class="small">{{ d.title }}</span></a>{% else %}<div class="empty">Aucun document.</div>{% endfor %}

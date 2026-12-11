@@ -393,3 +393,6 @@ a,button,.btn,.tagcard,.zone,.blank,select,label{touch-action:manipulation}
 .typesel input:disabled+label{opacity:.35;cursor:not-allowed}
 .sim-banner{background:#efeafd;border:1px solid #cfc3f7;color:#3b2a86;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:13.5px}
 .sim-banner a{font-weight:800;margin-left:8px}
+.item-form{display:inline-flex;align-items:flex-end;gap:6px;flex-wrap:wrap}
+.item-dur{display:inline-flex;flex-direction:column;font-size:11px;font-weight:700;color:var(--muted)}
+.item-dur input{width:84px;padding:6px 8px}

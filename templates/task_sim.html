@@ -17,7 +17,8 @@
         {% if i.doc_id %}<a class="doc-link" href="{{ url_for('doc_file', doc_id=i.doc_id) if i.file else i.url }}" target="_blank"><span class="doc-ic" style="background:{{ {'SOP':'#d71920','OPL':'#f08a00','TECH':'#1687e8'}.get(i.doc_type,'#17a45a') }}">{{ i.doc_type }}</span>{{ i.doc_title }}</a>{% endif %}
         <div class="small sim-nok-note" style="color:var(--red);display:none">Non conforme → en réel, un TAG pré-rempli serait lancé ici (pas en simulation).</div>
       </div>
-      <span class="sim-acts">
+      <span class="sim-acts item-form">
+        <label class="item-dur"><span>Durée (min) *</span><input type="number" class="sim-min" min="1" max="1440" step="1" inputmode="numeric" placeholder="{{ i.duration_min or '' }}"></label>
         <button type="button" class="btn sm" data-act="ok">Valider</button>
         <button type="button" class="btn red sm" data-act="nok">NOK → TAG</button>
       </span>
@@ -27,8 +28,7 @@
     <div class="row" style="margin-top:14px">
       <div class="sp"><div class="bar"><i id="sim-bar" style="width:0%"></i></div><span class="small"><span id="sim-n">0</span> / {{ items|length }} points</span></div>
       <div class="finish-form">
-        <label class="small" style="display:block;margin-bottom:6px"><b>Temps réel passé (min) *</b>{% if std %} <span class="muted">· standard : {{ std }} min</span>{% endif %}
-          <input type="number" id="sim-dur" min="1" max="1440" step="1" inputmode="numeric" placeholder="ex. {{ std or 15 }}" style="display:block;width:100%;max-width:220px;margin-top:4px" disabled></label>
+        <div class="small" style="margin-bottom:6px">Temps réel cumulé : <b><span id="sim-total">0</span> min</b>{% if std %} <span class="muted">· standard : {{ std }} min</span>{% endif %}</div>
         <button type="button" class="btn grey big" id="sim-finish" disabled>Terminer la tâche</button>
       </div>
     </div>
@@ -47,8 +47,8 @@
 {% endblock %}
 {% block prescript %}
 document.addEventListener('DOMContentLoaded', () => {
-  const rows = [...document.querySelectorAll('.check[data-i]')], state = rows.map(() => null);
-  const dur = document.getElementById('sim-dur'), fin = document.getElementById('sim-finish');
+  const rows = [...document.querySelectorAll('.check[data-i]')], state = rows.map(() => null), mins = rows.map(() => 0);
+  const fin = document.getElementById('sim-finish');
   let started = null;
   const hhmm = () => new Date().toTimeString().slice(0, 5);
   const refresh = () => {
@@ -56,13 +56,19 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('sim-n').textContent = n;
     document.getElementById('sim-bar').style.width = (rows.length ? Math.round(100 * n / rows.length) : 0) + '%';
     document.getElementById('sim-status').textContent = T(n ? 'En cours' : 'À réaliser');
-    dur.disabled = fin.disabled = !all;
+    fin.disabled = !all;
+    document.getElementById('sim-total').textContent = mins.reduce((a, b) => a + b, 0);
     fin.className = 'btn big ' + (all ? 'green' : 'grey');
     document.getElementById('sim-clock').textContent = started ? T('Démarrée à ') + started : '';
   };
   rows.forEach((r, i) => r.addEventListener('click', e => {
     const act = e.target.dataset && e.target.dataset.act;
     if (!act) return;
+    if (act !== 'undo') {
+      const v = parseInt(r.querySelector('.sim-min').value, 10);
+      if (!(v >= 1 && v <= 1440)) { alert(T('Renseignez la durée réelle de cette tâche (en minutes, entre 1 et 1440).')); r.querySelector('.sim-min').focus(); return; }
+      mins[i] = v;
+    } else { mins[i] = 0; }
     if (!started && act !== 'undo') started = hhmm();
     state[i] = act === 'undo' ? null : act;
     const box = r.querySelector('.box'), lbl = r.querySelector('.sim-lbl');
@@ -72,19 +78,18 @@ document.addEventListener('DOMContentLoaded', () => {
     r.querySelector('.sim-acts').style.display = state[i] ? 'none' : '';
     r.querySelector('.sim-done').style.display = state[i] ? '' : 'none';
     r.querySelector('.sim-nok-note').style.display = state[i] === 'nok' ? '' : 'none';
-    if (state[i]) { lbl.className = 'btn sm ' + (state[i] === 'ok' ? 'green' : 'red'); lbl.textContent = (state[i] === 'ok' ? T('Validé') : 'NOK') + ' ' + hhmm(); }
+    if (state[i]) { lbl.className = 'btn sm ' + (state[i] === 'ok' ? 'green' : 'red'); lbl.textContent = (state[i] === 'ok' ? T('Validé') : 'NOK') + ' ' + hhmm() + ' · ' + mins[i] + ' min'; }
     refresh();
   }));
   fin.addEventListener('click', () => {
-    const m = parseInt(dur.value, 10);
-    if (!(m >= 1 && m <= 1440)) { alert(T('Renseignez le temps réel passé sur la tâche (en minutes, entre 1 et 1440).')); return; }
+    const m = mins.reduce((a, b) => a + b, 0);
     const ok = state.filter(v => v === 'ok').length, nok = state.filter(v => v === 'nok').length;
     const res = document.getElementById('sim-result');
     res.textContent = T('Simulation terminée : ') + ok + T(' conforme(s), ') + nok + T(' non conforme(s), ') + m + T(' min déclarées (standard ') + {{ std }} + T(" min). Rien n'a été enregistré.");
     res.style.display = '';
     document.getElementById('sim-status').textContent = T('Réalisée') + ' (' + T('simulation') + ')';
     rows.forEach(r => r.querySelectorAll('button').forEach(b => b.disabled = true));
-    fin.disabled = dur.disabled = true;
+    fin.disabled = true;
   });
   refresh();
 });
