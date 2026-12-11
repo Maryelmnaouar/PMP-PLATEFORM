@@ -1892,13 +1892,11 @@ def task_item(task_id, item_id):
         flash("Renseignez la durée réelle de cette tâche (en minutes, entre 1 et 1440).", "error")
         return redirect(url_for("task_run", task_id=task_id))
     if request.form.get("nok"):
-        # non conforme : la durée est gardée, puis le TAG pré-rempli s'ouvre (le point sera marqué NOK à sa création)
-        it = q("SELECT * FROM task_items WHERE id=? AND task_id=?", (item_id, task_id), one=True) or abort(404)
-        ex("UPDATE task_items SET actual_min=? WHERE id=?", (mins, item_id))
+        # non conforme : le point est marqué NOK avec sa durée ; lancer un TAG reste possible mais facultatif
+        ex("UPDATE task_items SET ok=0, validated_at=?, actual_min=? WHERE id=? AND task_id=?", (now(), mins, item_id, task_id))
         if t["status"] == "À réaliser":
             ex("UPDATE tasks SET status='En cours', started_at=? WHERE id=?", (now(), task_id))
-        return redirect(url_for("tag_new", equipment_id=t["equipment_id"], organe=(it["organe"] or t["organe"] or ""),
-                                description="Point non conforme : " + it["text"], task_item_id=item_id))
+        return redirect(url_for("task_run", task_id=task_id))
     ex("UPDATE task_items SET ok=1, validated_at=?, actual_min=? WHERE id=? AND task_id=?", (now(), mins, item_id, task_id))
     if t["status"] == "À réaliser":
         ex("UPDATE tasks SET status='En cours', started_at=? WHERE id=?", (now(), task_id))

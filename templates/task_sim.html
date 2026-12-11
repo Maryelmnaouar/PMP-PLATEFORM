@@ -15,12 +15,12 @@
         <div class="small muted" style="margin-top:3px">{{ cil_badge(i.cil_type) if i.cil_type }}{% if i.organe %} · Organe : <b>{{ i.organe }}</b>{% endif %}{% if i.tooling %} · Outillage : {{ i.tooling }}{% endif %}{% if i.duration_min %} · {{ i.duration_min }} min{% endif %} · 👥 <b>{{ i.people or 1 }}</b> pers.</div>
         {% if i.expected %}<div class="expected">🎯 Situation attendue : <b>{{ i.expected }}</b></div>{% endif %}
         {% if i.doc_id %}<a class="doc-link" href="{{ url_for('doc_file', doc_id=i.doc_id) if i.file else i.url }}" target="_blank"><span class="doc-ic" style="background:{{ {'SOP':'#d71920','OPL':'#f08a00','TECH':'#1687e8'}.get(i.doc_type,'#17a45a') }}">{{ i.doc_type }}</span>{{ i.doc_title }}</a>{% endif %}
-        <div class="small sim-nok-note" style="color:var(--red);display:none">Non conforme → en réel, un TAG pré-rempli serait lancé ici (pas en simulation).</div>
+        <div class="small sim-nok-note" style="color:var(--red);display:none">Non conforme → en réel, l'opérateur peut lancer un TAG (facultatif) ; pas en simulation.</div>
       </div>
       <span class="sim-acts item-form">
         <label class="item-dur"><span>Durée (min) *</span><input type="number" class="sim-min" min="1" max="1440" step="1" inputmode="numeric" placeholder="{{ i.duration_min or '' }}"></label>
         <button type="button" class="btn sm" data-act="ok">Valider</button>
-        <button type="button" class="btn red sm" data-act="nok">NOK → TAG</button>
+        <button type="button" class="btn red sm" data-act="nok">Non conforme</button>
       </span>
       <span class="sim-done" style="display:none"><span class="btn sm sim-lbl"></span> <button type="button" class="btn grey sm" data-act="undo" title="Annuler">↺</button></span>
     </div>

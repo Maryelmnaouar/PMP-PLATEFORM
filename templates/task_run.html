@@ -22,11 +22,13 @@
         <span class="btn green sm">Validé {{ i.validated_at[11:16] }}{% if i.actual_min %} · {{ i.actual_min }} min{% endif %}</span>
         {% if editable %}<form class="inline" method="post" action="{{ url_for('task_item_reset', task_id=t.id, item_id=i.id) }}"><button class="btn grey sm" title="Annuler">↺</button></form>{% endif %}
       {% elif i.ok==0 %}<span class="btn red sm">NOK {{ i.validated_at[11:16] }}{% if i.actual_min %} · {{ i.actual_min }} min{% endif %}</span>
+        {% if editable and not i.tag_id %}<a class="btn ghost sm" href="{{ url_for('tag_new', equipment_id=t.equipment_id, organe=(i.organe or t.organe), description='Point non conforme : ' ~ i.text, task_item_id=i.id) }}" title="Facultatif">+ Lancer un TAG</a>
+        <form class="inline" method="post" action="{{ url_for('task_item_reset', task_id=t.id, item_id=i.id) }}"><button class="btn grey sm" title="Annuler">↺</button></form>{% endif %}
       {% elif editable %}
         <form class="inline item-form" method="post" action="{{ url_for('task_item', task_id=t.id, item_id=i.id) }}">
           <label class="item-dur"><span>Durée (min) *</span><input type="number" name="actual_min" min="1" max="1440" step="1" required inputmode="numeric" value="{{ i.actual_min or '' }}" placeholder="{{ i.duration_min or '' }}"></label>
           <button class="btn sm">Valider</button>
-          <button class="btn red sm" name="nok" value="1">NOK → TAG</button>
+          <button class="btn red sm" name="nok" value="1">Non conforme</button>
         </form>
       {% endif %}
     </div>
@@ -43,7 +45,7 @@
   <div>
     <div class="card"><h3>Consignes</h3>
       <table><tr><td class="muted">État machine</td><td><b>{{ t.machine_state or '—' }}</b></td></tr><tr><td class="muted">Durée standard</td><td><b>{{ t.std }} min</b></td></tr><tr><td class="muted">Code checklist</td><td>{{ t.cl_code }}</td></tr></table>
-      <p class="small muted">Chaque point demande sa durée réelle avant « Valider » ou « NOK » ; la durée de la tâche est leur somme. « Valider » horodate chaque point. « NOK → TAG » ouvre un TAG pré-rempli (machine, organe, description) et le rattache au point.</p>
+      <p class="small muted">Chaque point demande sa durée réelle avant « Valider » ou « Non conforme » ; la durée de la tâche est leur somme. « Valider » horodate chaque point. Pour un point non conforme, lancer un TAG est facultatif : « + Lancer un TAG » ouvre un TAG pré-rempli et le rattache au point.</p>
     </div>
     <div class="card"><h3>Documents de l'équipement</h3>
       {% for d in docs %}<a class="row" style="padding:5px 0" href="{{ doc_href(d) }}" target="_blank"><span class="doc-ic" style="background:{{ {'SOP':'#d71920','OPL':'#f08a00','TECH':'#1687e8'}.get(d.doc_type,'#17a45a') }}">{{ d.doc_type }}</span><span class="small">{{ d.title }}</span></a>{% else %}<div class="empty">Aucun document.</div>{% endfor %}
