@@ -1804,11 +1804,46 @@ def tbd_input():
 @app.route("/tasks")
 def my_tasks():
     u = g.user
+    if is_admin() and not request.args.get("reel"):
+        return tasks_simulation()
     open_tasks = task_rows("k.assigned_to=? AND k.status IN ('À réaliser','En cours') AND k.due_date<=? ORDER BY k.due_date",
                            (u["id"], today().isoformat()))
     upcoming = task_rows("k.assigned_to=? AND k.status='À réaliser' AND k.due_date>? ORDER BY k.due_date", (u["id"], today().isoformat()))
     history = task_rows("k.assigned_to=? AND k.status NOT IN ('À réaliser','En cours') ORDER BY k.due_date DESC, k.id DESC LIMIT 40", (u["id"],))
     return render_template("tasks.html", open_tasks=open_tasks, upcoming=upcoming, history=history, k=user_kpis(u["id"]))
+
+
+def tasks_simulation():
+    """Administrateur : toutes les checklists de son périmètre, exécutables en simulation (rien n'est enregistré)."""
+    f = page_filters(GEO_KEYS)
+    clause, args = data_scope("e.line_id", "e.sga_id")
+    for col, key in (("e.line_id IN (SELECT id FROM lines WHERE plant_id=?)", "plant"), ("e.line_id=?", "line"), ("e.sga_id=?", "sga"),
+                     ("e.id=?", "equipment")):
+        if f[key]:
+            clause += " AND " + col; args = args + [f[key]]
+    rows = q("""SELECT c.id, c.code, c.name, c.activity_type, e.name eq_name, s.name sga_name, l.name line_name,
+               (SELECT COUNT(*) FROM checklist_items ci WHERE ci.checklist_id=c.id) n_items,
+               (SELECT COALESCE(SUM(ci.duration_min),0) FROM checklist_items ci WHERE ci.checklist_id=c.id) std,
+               (SELECT GROUP_CONCAT(pu.name, ', ') FROM checklist_people cp JOIN users pu ON pu.id=cp.user_id WHERE cp.checklist_id=c.id) resp_names
+               FROM checklists c JOIN equipment e ON e.id=c.equipment_id JOIN lines l ON l.id=e.line_id LEFT JOIN sga s ON s.id=e.sga_id
+               WHERE c.active=1 AND """ + clause + " ORDER BY l.name, s.name, e.position, c.code", args)
+    n_real = q("SELECT COUNT(*) n FROM tasks WHERE assigned_to=? AND status IN ('À réaliser','En cours')", (g.user["id"],), one=True)["n"]
+    return render_template("tasks_sim.html", rows=rows, f=f, n_real=n_real, **filter_options(f))
+
+
+@app.route("/tasks/simulation/<int:cid>")
+def task_simulation(cid):
+    """Exécution simulée d'une checklist, comme un opérateur : tout se passe dans le navigateur, rien n'est enregistré
+    (aucune tâche, aucun TAG, aucun impact sur les taux de réalisation)."""
+    if not is_admin():
+        abort(403)
+    cl = load_checklist(cid)
+    items = q("""SELECT ci.*, d.id doc_id, d.title doc_title, d.doc_type, d.file, d.url FROM checklist_items ci
+                 LEFT JOIN documents d ON d.id=ci.doc_id WHERE ci.checklist_id=? ORDER BY ci.position""", (cid,))
+    eq = q("SELECT * FROM equipment WHERE id=?", (cl["equipment_id"],), one=True)
+    docs = q("SELECT * FROM documents WHERE equipment_id=? ORDER BY doc_type, title", (cl["equipment_id"],))
+    std = sum(i["duration_min"] or 0 for i in items)
+    return render_template("task_sim.html", cl=cl, items=items, eq=eq, docs=docs, std=std)
 
 
 def load_task(task_id):

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Mes tâches — simulation{% endblock %}
+{% block heading %}Mes tâches — mode simulation{% endblock %}
+{% block subheading %}Administrateur : exécutez n'importe quelle checklist comme un opérateur. Rien n'est enregistré.{% endblock %}
+{% block content %}
+{% from "_filters.html" import geo, reset %}
+<div class="sim-banner">🧪 <b>Simulation</b> — aucune tâche n'est marquée réalisée, aucun TAG n'est créé, les taux de réalisation ne changent pas.
+  {% if n_real %}<a href="?reel=1">Voir mes {{ n_real }} tâche(s) réellement distribuée(s) →</a>{% endif %}</div>
+<form class="filters" method="get">
+  <input type="hidden" name="_f" value="1">
+  {{ geo(f, plants, lines, sgas, equipment) }}
+  {{ reset() }}
+</form>
+<div class="card"><div class="tbl-wrap"><table>
+  <tr><th>Checklist</th><th>Machine</th><th>Ligne / SGA</th><th>Points</th><th>Temps standard</th><th>Responsables</th><th></th></tr>
+  {% for c in rows %}
+  <tr><td><b>{{ c.code }}</b> · {{ c.name }} <span class="chip {{ 'man' if c.activity_type=='RCM' else 'auto' }}">{{ c.activity_type }}</span></td>
+    <td>{{ c.eq_name|short }}</td><td>{{ c.line_name }}{% if c.sga_name %} · {{ c.sga_name }}{% endif %}</td>
+    <td>{{ c.n_items }}</td><td>{{ c.std }} min</td><td class="small">{{ c.resp_names or '—' }}</td>
+    <td>{% if c.n_items %}<a class="btn sm" href="{{ url_for('task_simulation', cid=c.id) }}">▶ Simuler</a>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="7" class="empty">Aucune checklist active dans cette sélection.</td></tr>{% endfor %}
+</table></div></div>
+{% endblock %}

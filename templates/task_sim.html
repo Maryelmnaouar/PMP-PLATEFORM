@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "_cil.html" import cil_badge with context %}
+{% block title %}Simulation — {{ cl.name }}{% endblock %}
+{% block heading %}🧪 Simulation — {{ cl.name }}{% endblock %}
+{% block subheading %}{{ eq.name|short }} · {{ cl.code }} · temps standard {{ std }} min{% endblock %}
+{% block content %}
+<div class="sim-banner">🧪 <b>Simulation</b> : vous exécutez cette checklist comme un opérateur, mais rien n'est enregistré — pas de tâche réalisée, pas de TAG, aucun impact sur les taux. <a href="{{ url_for('my_tasks') }}">← Retour à la liste</a></div>
+<div class="split">
+  <div class="card" style="border:2px dashed #6b4fd8">
+    <div class="card-h"><h3><span class="chip mix" id="sim-status">À réaliser</span> Échéance : {{ today().isoformat()|d }}</h3><span class="small muted" id="sim-clock"></span></div>
+    {% for i in items %}
+    <div class="check" data-i="{{ loop.index0 }}">
+      <div class="box"></div>
+      <div class="txt">{{ i.position }}. {{ i.text }}
+        <div class="small muted" style="margin-top:3px">{{ cil_badge(i.cil_type) if i.cil_type }}{% if i.organe %} · Organe : <b>{{ i.organe }}</b>{% endif %}{% if i.tooling %} · Outillage : {{ i.tooling }}{% endif %}{% if i.duration_min %} · {{ i.duration_min }} min{% endif %} · 👥 <b>{{ i.people or 1 }}</b> pers.</div>
+        {% if i.expected %}<div class="expected">🎯 Situation attendue : <b>{{ i.expected }}</b></div>{% endif %}
+        {% if i.doc_id %}<a class="doc-link" href="{{ url_for('doc_file', doc_id=i.doc_id) if i.file else i.url }}" target="_blank"><span class="doc-ic" style="background:{{ {'SOP':'#d71920','OPL':'#f08a00','TECH':'#1687e8'}.get(i.doc_type,'#17a45a') }}">{{ i.doc_type }}</span>{{ i.doc_title }}</a>{% endif %}
+        <div class="small sim-nok-note" style="color:var(--red);display:none">Non conforme → en réel, un TAG pré-rempli serait lancé ici (pas en simulation).</div>
+      </div>
+      <span class="sim-acts">
+        <button type="button" class="btn sm" data-act="ok">Valider</button>
+        <button type="button" class="btn red sm" data-act="nok">NOK → TAG</button>
+      </span>
+      <span class="sim-done" style="display:none"><span class="btn sm sim-lbl"></span> <button type="button" class="btn grey sm" data-act="undo" title="Annuler">↺</button></span>
+    </div>
+    {% endfor %}
+    <div class="row" style="margin-top:14px">
+      <div class="sp"><div class="bar"><i id="sim-bar" style="width:0%"></i></div><span class="small"><span id="sim-n">0</span> / {{ items|length }} points</span></div>
+      <div class="finish-form">
+        <label class="small" style="display:block;margin-bottom:6px"><b>Temps réel passé (min) *</b>{% if std %} <span class="muted">· standard : {{ std }} min</span>{% endif %}
+          <input type="number" id="sim-dur" min="1" max="1440" step="1" inputmode="numeric" placeholder="ex. {{ std or 15 }}" style="display:block;width:100%;max-width:220px;margin-top:4px" disabled></label>
+        <button type="button" class="btn grey big" id="sim-finish" disabled>Terminer la tâche</button>
+      </div>
+    </div>
+    <div class="flash success" id="sim-result" style="display:none;margin-top:12px"></div>
+  </div>
+  <div>
+    <div class="card"><h3>Consignes</h3>
+      <table><tr><td class="muted">État machine</td><td><b>{{ cl.machine_state or '—' }}</b></td></tr><tr><td class="muted">Durée standard</td><td><b>{{ std }} min</b></td></tr><tr><td class="muted">Code checklist</td><td>{{ cl.code }}</td></tr></table>
+      <p class="small muted">Même écran que l'opérateur. En simulation, « Valider » et « NOK » ne sont gardés que dans cette page : en la quittant, tout est oublié.</p>
+    </div>
+    <div class="card"><h3>Documents de l'équipement</h3>
+      {% for d in docs %}<a class="row" style="padding:5px 0" href="{{ doc_href(d) }}" target="_blank"><span class="doc-ic" style="background:{{ {'SOP':'#d71920','OPL':'#f08a00','TECH':'#1687e8'}.get(d.doc_type,'#17a45a') }}">{{ d.doc_type }}</span><span class="small">{{ d.title }}</span></a>{% else %}<div class="empty">Aucun document.</div>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block prescript %}
+document.addEventListener('DOMContentLoaded', () => {
+  const rows = [...document.querySelectorAll('.check[data-i]')], state = rows.map(() => null);
+  const dur = document.getElementById('sim-dur'), fin = document.getElementById('sim-finish');
+  let started = null;
+  const hhmm = () => new Date().toTimeString().slice(0, 5);
+  const refresh = () => {
+    const n = state.filter(v => v !== null).length, all = n === rows.length && rows.length > 0;
+    document.getElementById('sim-n').textContent = n;
+    document.getElementById('sim-bar').style.width = (rows.length ? Math.round(100 * n / rows.length) : 0) + '%';
+    document.getElementById('sim-status').textContent = T(n ? 'En cours' : 'À réaliser');
+    dur.disabled = fin.disabled = !all;
+    fin.className = 'btn big ' + (all ? 'green' : 'grey');
+    document.getElementById('sim-clock').textContent = started ? T('Démarrée à ') + started : '';
+  };
+  rows.forEach((r, i) => r.addEventListener('click', e => {
+    const act = e.target.dataset && e.target.dataset.act;
+    if (!act) return;
+    if (!started && act !== 'undo') started = hhmm();
+    state[i] = act === 'undo' ? null : act;
+    const box = r.querySelector('.box'), lbl = r.querySelector('.sim-lbl');
+    r.className = 'check ' + (state[i] || '');
+    box.className = 'box ' + (state[i] || '');
+    box.textContent = state[i] === 'ok' ? '✓' : state[i] === 'nok' ? '✕' : '';
+    r.querySelector('.sim-acts').style.display = state[i] ? 'none' : '';
+    r.querySelector('.sim-done').style.display = state[i] ? '' : 'none';
+    r.querySelector('.sim-nok-note').style.display = state[i] === 'nok' ? '' : 'none';
+    if (state[i]) { lbl.className = 'btn sm ' + (state[i] === 'ok' ? 'green' : 'red'); lbl.textContent = (state[i] === 'ok' ? T('Validé') : 'NOK') + ' ' + hhmm(); }
+    refresh();
+  }));
+  fin.addEventListener('click', () => {
+    const m = parseInt(dur.value, 10);
+    if (!(m >= 1 && m <= 1440)) { alert(T('Renseignez le temps réel passé sur la tâche (en minutes, entre 1 et 1440).')); return; }
+    const ok = state.filter(v => v === 'ok').length, nok = state.filter(v => v === 'nok').length;
+    const res = document.getElementById('sim-result');
+    res.textContent = T('Simulation terminée : ') + ok + T(' conforme(s), ') + nok + T(' non conforme(s), ') + m + T(' min déclarées (standard ') + {{ std }} + T(" min). Rien n'a été enregistré.");
+    res.style.display = '';
+    document.getElementById('sim-status').textContent = T('Réalisée') + ' (' + T('simulation') + ')';
+    rows.forEach(r => r.querySelectorAll('button').forEach(b => b.disabled = true));
+    fin.disabled = dur.disabled = true;
+  });
+  refresh();
+});
+{% endblock %}
