@@ -76,13 +76,13 @@ ROLES = [
     "Administrateur", "Opérateur", "Technicien",
     "Chef d'équipe Production", "Chef d'équipe Maintenance", "Leader SGA",
     "Plant Manager", "Groupe OE",
-    "Responsable magasin", "Responsable maintenance", "Expert ligne",
+    "Responsable magasin", "Responsable maintenance", "Responsable méthode et fiabilité", "Expert ligne",
 ]
 FIELD_ROLES = ("Opérateur", "Technicien")
 TEAM_ROLES = ("Chef d'équipe Production", "Chef d'équipe Maintenance", "Leader SGA")
 CHEF_ROLES = ("Chef d'équipe Production", "Chef d'équipe Maintenance")
 CHEF_OF = {"Opérateur": "Chef d'équipe Production", "Technicien": "Chef d'équipe Maintenance"}
-PLANT_ROLES = ("Plant Manager", "Responsable magasin", "Responsable maintenance", "Expert ligne")
+PLANT_ROLES = ("Plant Manager", "Responsable magasin", "Responsable maintenance", "Responsable méthode et fiabilité", "Expert ligne")
 GLOBAL_ROLES = ("Administrateur", "Groupe OE")
 
 TAG_TYPES = [
@@ -195,6 +195,8 @@ ROLE_DEFAULTS = {
     "Groupe OE": ["tags_create", "dashboard_global", "audit_oe"],
     "Responsable magasin": ["tags_create", "pdr_view", "pdr_order"],
     "Responsable maintenance": ["tags_create", "tags_move", "dashboard_global", "pdr_view", "pdr_request", "pdr_validate"],
+    "Responsable méthode et fiabilité": ["tags_create", "tags_move", "dashboard_global", "checklists_manage", "countermeasure",
+                                         "docs_manage", "pdr_view", "tbd_view"],
     "Expert ligne": ["tags_create", "tags_move", "pdr_view", "pdr_request"],
 }
 
