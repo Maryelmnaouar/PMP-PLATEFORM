@@ -7,6 +7,7 @@ Local : python app.py   ·   Production : gunicorn app:app
 import os
 import json
 import math
+import secrets
 import re
 import random
 import sqlite3
@@ -619,6 +620,71 @@ def migrate_cm_actions(conn):
     conn.commit()
 
 
+def _norm_name(v):
+    import unicodedata
+    return " ".join(unicodedata.normalize("NFKD", v or "").encode("ascii", "ignore").decode().lower().split())
+
+
+def import_tags_abco(conn):
+    """Import unique des TAGs historiques d'ABCO (fichier Tags Oujda). Les personnes sont retrouvées par leur nom ;
+    une personne absente de la plateforme est créée en compte désactivé (à activer par l'administrateur).
+    Un TAG déjà présent (même machine, même description, même date) n'est pas recréé."""
+    if os.environ.get("SEED_BASE_DATA", "1") == "0" or conn.execute("SELECT 1 FROM meta WHERE key='import_tags_abco'").fetchone():
+        return
+    from tags_import_abco import TAGS_ABCO
+    eq = {r[1]: r for r in conn.execute("SELECT e.id, e.reference, e.line_id, e.sga_id, l.plant_id FROM equipment e "
+                                        "JOIN lines l ON l.id=e.line_id").fetchall()}
+    if not all(t[2] in eq for t in TAGS_ABCO):
+        return                                    # ligne ABCO pas encore créée : on réessaiera au prochain démarrage
+    plant_id = eq[TAGS_ABCO[0][2]][4]
+    users = conn.execute("SELECT id, name FROM users").fetchall()
+    people = {}
+
+    def person(name):
+        key = _norm_name(name)
+        if key in people:
+            return people[key]
+        toks = set(key.split())
+        exact = [u[0] for u in users if _norm_name(u[1]) == key]
+        loose = [u[0] for u in users if toks and toks <= set(_norm_name(u[1]).split())]
+        uid = exact[0] if exact else (loose[0] if len(loose) == 1 else None)
+        if uid is None:
+            base = "abco." + re.sub(r"[^a-z0-9]+", ".", key).strip(".")
+            uname, n = base, 1
+            while conn.execute("SELECT 1 FROM users WHERE username=?", (uname,)).fetchone():
+                n += 1
+                uname = "%s%d" % (base, n)
+            uid = conn.execute("INSERT INTO users(name, username, role, password_hash, plant_id, active, must_change_password) "
+                               "VALUES(?,?,?,?,?,0,1)", (name, uname, "Opérateur", generate_password_hash(secrets.token_urlsafe(24)),
+                                                         plant_id)).lastrowid
+            conn.execute("INSERT OR IGNORE INTO user_plants(user_id, plant_id) VALUES(?,?)", (uid, plant_id))
+        people[key] = uid
+        return uid
+
+    stamp = now()
+    n = conn.execute("SELECT COALESCE(MAX(id),0) FROM tags").fetchone()[0]
+    for typ, anomaly, ref, organe, desc, observer, observed, created, status, resolved in sorted(TAGS_ABCO, key=lambda t: t[6]):
+        e = eq[ref]
+        if conn.execute("SELECT 1 FROM tags WHERE equipment_id=? AND description=? AND observed_at=? AND type=?",
+                        (e[0], desc, observed, typ)).fetchone():
+            continue
+        n += 1
+        code = "TAG-%04d" % n
+        while conn.execute("SELECT 1 FROM tags WHERE tag_code=?", (code,)).fetchone():
+            n += 1
+            code = "TAG-%04d" % n
+        tid = conn.execute("""INSERT INTO tags(tag_code, type, anomaly_type, equipment_id, sga_id, line_id, organe, description,
+                 observed_by, observed_at, created_at, ot_number, treatment_start, resolved_at, status, updated_at)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,'',?,?,?,?)""",
+                           (code, typ, anomaly, e[0], e[3], e[2], organe, desc, person(observer), observed, created + " 08:00",
+                            observed if status in ("En cours", "Traité") else None, (resolved + " 17:00") if resolved else None,
+                            status, stamp)).lastrowid
+        conn.execute("INSERT INTO tag_history(tag_id, user_id, from_status, to_status, comment, at) VALUES(?,?,?,?,?,?)",
+                     (tid, None, None, status, "TAG importé (historique ABCO, fichier Tags Oujda)", stamp))
+    conn.execute("INSERT INTO meta(key, value) VALUES('import_tags_abco', ?)", (stamp,))
+    conn.commit()
+
+
 def migrate_i18n(conn):
     """Langue de l'interface choisie par chaque utilisateur (colonne ajoutée si absente)."""
     cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
@@ -673,6 +739,7 @@ def init_db():
             migrate_doc_files(conn)
             migrate_cl_people(conn)
             migrate_cm_actions(conn)
+            import_tags_abco(conn)
             conn.close()
             return
         if row and row[0] in MIGRATABLE_VERSIONS:
@@ -690,6 +757,7 @@ def init_db():
             migrate_doc_files(conn)
             migrate_cl_people(conn)
             migrate_cm_actions(conn)
+            import_tags_abco(conn)
             conn.execute("UPDATE meta SET value=? WHERE key='schema'", (SCHEMA_VERSION,))
             conn.commit()
             conn.close()
@@ -716,6 +784,7 @@ def init_db():
     migrate_doc_files(conn)
     migrate_cl_people(conn)
     migrate_cm_actions(conn)
+    import_tags_abco(conn)
     conn.commit()
     conn.close()
 
