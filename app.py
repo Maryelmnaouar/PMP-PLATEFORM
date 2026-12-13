@@ -21,7 +21,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from markupsafe import Markup, escape
 
 import sap_integration as sap
-from organes_data import ORGANES, CBGS_PLANT, RGB2_LINE, RGB2_EQUIPMENT, PET2_LINE, PET2_EQUIPMENT, UTL_LINE, UTL_EQUIPMENT
+from organes_data import ORGANES, CBGS_PLANT, RGB2_LINE, RGB2_EQUIPMENT, PET2_LINE, PET2_EQUIPMENT, UTL_LINE, UTL_EQUIPMENT, ABCO_PLANT, WATR_LINE, WATR_EQUIPMENT
 import pg_store
 import i18n
 from flask import render_template as _flask_render_template
@@ -527,13 +527,15 @@ def migrate_photo_archive(conn):
     conn.commit()
 
 
-def _seed_plant_lines(conn, meta_key, lines):
-    """Crée une fois (repère meta_key) l'usine CBGS, les lignes données et leurs équipements, sans rien modifier d'existant ;
-    les organes sont ajoutés ensuite par migrate_organes."""
+def _seed_plant_lines(conn, meta_key, lines, plant=None):
+    """Crée une fois (repère meta_key) l'usine (CBGS par défaut), les lignes données et leurs équipements, sans rien modifier
+    d'existant ; les organes sont ajoutés ensuite par migrate_organes."""
     if os.environ.get("SEED_BASE_DATA", "1") == "0" or conn.execute("SELECT 1 FROM meta WHERE key=?", (meta_key,)).fetchone():
         return
-    p = conn.execute("SELECT id FROM plants WHERE UPPER(code)=? OR UPPER(name)=?", (CBGS_PLANT[0], CBGS_PLANT[1])).fetchone()
-    plant_id = p[0] if p else conn.execute("INSERT INTO plants(code, name, city) VALUES(?,?,?)", CBGS_PLANT).lastrowid
+    plant = plant or CBGS_PLANT
+    p = conn.execute("SELECT id FROM plants WHERE UPPER(code)=? OR UPPER(name)=? OR UPPER(name) LIKE ?",
+                     (plant[0], plant[1].upper(), plant[1].upper() + " %")).fetchone()
+    plant_id = p[0] if p else conn.execute("INSERT INTO plants(code, name, city) VALUES(?,?,?)", plant).lastrowid
     for (code, name), equipment in lines:
         l = conn.execute("SELECT id FROM lines WHERE plant_id=? AND (code=? OR UPPER(name)=?)", (plant_id, code, name.upper())).fetchone()
         line_id = l[0] if l else conn.execute("INSERT INTO lines(plant_id, code, name) VALUES(?,?,?)", (plant_id, code, name)).lastrowid
@@ -549,6 +551,7 @@ def seed_cbgs(conn):
     """Usine CBGS : ligne RGB2, puis ligne PET KRONES et Utilités (air comprimé HP)."""
     _seed_plant_lines(conn, "seed_cbgs_rgb2", [(RGB2_LINE, RGB2_EQUIPMENT)])
     _seed_plant_lines(conn, "seed_cbgs_pet2_utl", [(PET2_LINE, PET2_EQUIPMENT), (UTL_LINE, UTL_EQUIPMENT)])
+    _seed_plant_lines(conn, "seed_abco_watr", [(WATR_LINE, WATR_EQUIPMENT)], plant=ABCO_PLANT)
 
 
 def organe_label(o):
