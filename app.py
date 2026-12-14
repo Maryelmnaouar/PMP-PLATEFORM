@@ -175,6 +175,7 @@ PERMS = [
     ("tbd_view", "Voir le tableau de bord de suivi AM"),
     ("tbd_edit", "Saisir les données du tableau de bord de suivi AM"),
     ("tasks_simulate", "Simuler l'exécution des checklists (rien n'est enregistré)"),
+    ("tags_delete", "Supprimer des TAGs (de son périmètre)"),
     ("audit_self", "Réaliser un self audit"),
     ("audit_pm", "Réaliser un audit Plant Manager"),
     ("audit_oe", "Réaliser un audit Groupe OE"),
@@ -2758,9 +2759,9 @@ def tag_edit_owner(t):
 
 @app.route("/tags/<int:tag_id>/delete", methods=["POST"])
 def tag_delete(tag_id):
-    if not is_admin():
+    if not can("tags_delete"):
         abort(403)
-    t = load_tag(tag_id)
+    t = load_tag(tag_id)          # contrôle du périmètre : seulement les TAGs des lignes de la personne
     for sql in ("UPDATE task_items SET tag_id=NULL WHERE tag_id=?", "UPDATE pdr_requests SET tag_id=NULL WHERE tag_id=?",
                 "UPDATE checklists SET origin_tag_id=NULL WHERE origin_tag_id=?", "UPDATE countermeasures SET tag_id=NULL WHERE tag_id=?",
                 "UPDATE sap_log SET tag_id=NULL WHERE tag_id=?", "DELETE FROM tag_history WHERE tag_id=?", "DELETE FROM tags WHERE id=?"):
@@ -2771,6 +2772,7 @@ def tag_delete(tag_id):
         except OSError:
             pass
         pg_store.delete_file(t["photo"])
+    app.logger.warning("TAG %s supprimé par %s (utilisateur %s)", t["tag_code"], g.user["username"], g.user["id"])
     flash("%s supprimé." % t["tag_code"], "success")
     return redirect(url_for("tags_board"))
 

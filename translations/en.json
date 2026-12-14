@@ -946,6 +946,7 @@
 "Supprimer ce document ?": "Delete this document?",
 "Supprimer cet organe ? (s'il est déjà utilisé, il sera seulement désactivé)": "Delete this component? (if it is already used, it will only be disabled)",
 "Supprimer cette contre-mesure{{ (": "Delete this countermeasure{{ (",
+"Supprimer des TAGs (de son périmètre)": "Delete TAGs (within their scope)",
 "Supprimer définitivement": "Delete permanently",
 "Supprimer définitivement la checklist": "Permanently delete the checklist",
 "Supprimer la photo": "Delete the photo",
