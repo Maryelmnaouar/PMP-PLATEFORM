@@ -175,7 +175,7 @@ PERMS = [
     ("tbd_view", "Voir le tableau de bord de suivi AM"),
     ("tbd_edit", "Saisir les données du tableau de bord de suivi AM"),
     ("tasks_simulate", "Simuler l'exécution des checklists (rien n'est enregistré)"),
-    ("tags_delete", "Supprimer des TAGs (de son périmètre)"),
+    ("tags_delete", "Supprimer les TAGs qu'il a lui-même créés"),
     ("audit_self", "Réaliser un self audit"),
     ("audit_pm", "Réaliser un audit Plant Manager"),
     ("audit_oe", "Réaliser un audit Groupe OE"),
@@ -2757,11 +2757,21 @@ def tag_edit_owner(t):
                            is_author=t["created_by"] == g.user["id"])
 
 
+def can_delete_tag(t):
+    """Administrateur : tous les TAGs. Avec le droit « Supprimer ses TAGs » : seulement les TAGs que la personne a créés."""
+    if is_admin():
+        return True
+    return can("tags_delete") and t["created_by"] is not None and t["created_by"] == g.user["id"]
+
+
+app.jinja_env.globals["can_delete_tag"] = can_delete_tag
+
+
 @app.route("/tags/<int:tag_id>/delete", methods=["POST"])
 def tag_delete(tag_id):
-    if not can("tags_delete"):
+    t = load_tag(tag_id)
+    if not can_delete_tag(t):
         abort(403)
-    t = load_tag(tag_id)          # contrôle du périmètre : seulement les TAGs des lignes de la personne
     for sql in ("UPDATE task_items SET tag_id=NULL WHERE tag_id=?", "UPDATE pdr_requests SET tag_id=NULL WHERE tag_id=?",
                 "UPDATE checklists SET origin_tag_id=NULL WHERE origin_tag_id=?", "UPDATE countermeasures SET tag_id=NULL WHERE tag_id=?",
                 "UPDATE sap_log SET tag_id=NULL WHERE tag_id=?", "DELETE FROM tag_history WHERE tag_id=?", "DELETE FROM tags WHERE id=?"):
