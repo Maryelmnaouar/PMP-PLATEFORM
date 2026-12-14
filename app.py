@@ -509,7 +509,7 @@ def migrate_owner_edit(conn):
     """Modification d'un TAG par la personne qui l'a lancé : usine par usine (activée pour CBGS)."""
     pcols = [r[1] for r in conn.execute("PRAGMA table_info(plants)").fetchall()]
     if "owner_edit" not in pcols:
-        conn.execute("ALTER TABLE plants ADD COLUMN owner_edit INTEGER DEFAULT 0")
+        conn.execute("ALTER TABLE plants ADD COLUMN owner_edit INTEGER DEFAULT 1")
     tcols = [r[1] for r in conn.execute("PRAGMA table_info(tags)").fetchall()]
     if "created_by" not in tcols:
         conn.execute("ALTER TABLE tags ADD COLUMN created_by INTEGER")
@@ -518,6 +518,10 @@ def migrate_owner_edit(conn):
     if not conn.execute("SELECT 1 FROM meta WHERE key='owner_edit_cbgs'").fetchone():
         conn.execute("UPDATE plants SET owner_edit=1 WHERE UPPER(code)='CBGS' OR UPPER(name)='CBGS'")
         conn.execute("INSERT INTO meta(key, value) VALUES('owner_edit_cbgs', '1')")
+    if not conn.execute("SELECT 1 FROM meta WHERE key='owner_edit_all'").fetchone():
+        # chacun peut modifier les TAGs qu'il a créés, dans toutes les usines (réglable ensuite par usine)
+        conn.execute("UPDATE plants SET owner_edit=1")
+        conn.execute("INSERT INTO meta(key, value) VALUES('owner_edit_all', '1')")
     conn.commit()
 
 
