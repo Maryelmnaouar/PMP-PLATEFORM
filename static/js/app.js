@@ -514,3 +514,28 @@ document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click'
     apply();
   });
 })();
+
+// Durée d'un point comparée au temps standard : vert si dans le temps, orange si dépassement ≤ 50 %, rouge au-delà
+window.durShow = function (pill, v) {
+  if (!pill) return;
+  const std = parseInt(pill.dataset.std, 10), txt = pill.querySelector('.dur-txt');
+  pill.classList.remove('dur-ok', 'dur-warn', 'dur-over');
+  if (v >= 1 && std >= 1) pill.classList.add(v <= std ? 'dur-ok' : (v <= std * 1.5 ? 'dur-warn' : 'dur-over'));
+  if (txt) txt.textContent = (v >= 1 ? v + ' / ' : '') + (std >= 1 ? std : '—') + ' min';
+};
+window.durConfirm = function (v, pill) {
+  const std = pill ? parseInt(pill.dataset.std, 10) : 0;
+  if (!(std >= 1) || v <= std) return true;
+  return confirm(T('La durée saisie dépasse le temps standard de ce point') + ' (' + v + ' / ' + std + ' min, +' +
+                 Math.round(100 * (v - std) / std) + ' %).\n' + T('Confirmer cette durée ?'));
+};
+document.querySelectorAll('.check').forEach(row => {
+  const inp = row.querySelector('input[name=actual_min], .sim-min'), pill = row.querySelector('.dur-pill');
+  if (!inp || !pill) return;
+  inp.addEventListener('input', () => durShow(pill, parseInt(inp.value, 10) || 0));
+  const form = inp.closest('form.item-form');
+  if (form) form.addEventListener('submit', e => {
+    const v = parseInt(inp.value, 10);
+    if (v >= 1 && !durConfirm(v, pill)) e.preventDefault();
+  });
+});

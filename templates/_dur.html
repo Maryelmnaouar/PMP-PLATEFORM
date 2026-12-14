@@ -1,0 +1,3 @@
+{# Durée d'un point : vert si dans le temps standard, orange si dépassement ≤ 50 %, rouge au-delà #}
+{% macro dur_cls(actual, std) %}{% if actual and std %}{% if actual <= std %}dur-ok{% elif actual <= std * 1.5 %}dur-warn{% else %}dur-over{% endif %}{% endif %}{% endmacro %}
+{% macro dur_pill(actual, std) %}<span class="dur-pill {{ dur_cls(actual, std) }}" data-std="{{ std or '' }}" title="Durée réelle / temps standard">⏱ <span class="dur-txt">{% if actual %}{{ actual }} / {% endif %}{{ std or '—' }} min</span></span>{% endmacro %}

@@ -396,3 +396,7 @@ a,button,.btn,.tagcard,.zone,.blank,select,label{touch-action:manipulation}
 .item-form{display:inline-flex;align-items:flex-end;gap:6px;flex-wrap:wrap}
 .item-dur{display:inline-flex;flex-direction:column;font-size:11px;font-weight:700;color:var(--muted)}
 .item-dur input{width:84px;padding:6px 8px}
+.dur-pill{display:inline-flex;align-items:center;gap:3px;font-weight:800;font-size:12px;border-radius:999px;padding:1px 8px;background:#eef1f4;color:#4a5560;border:1px solid #dce1e6}
+.dur-pill.dur-ok{background:#e3f4ea;color:#0d6b3a;border-color:#b5e0c6}
+.dur-pill.dur-warn{background:#fff1dc;color:#a35a00;border-color:#f6c983}
+.dur-pill.dur-over{background:#fde4e5;color:#b0141a;border-color:#f3a7aa}

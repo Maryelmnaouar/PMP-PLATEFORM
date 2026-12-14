@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_dur.html" import dur_pill %}
 {% from "_ui.html" import task_pill with context %}
 {% from "_cil.html" import cil_badge with context %}
 {% block title %}{{ t.cl_name }}{% endblock %}
@@ -17,11 +18,11 @@
     <div class="check {{ 'ok' if i.ok==1 else ('nok' if i.ok==0 else '') }}">
       <div class="box {{ 'ok' if i.ok==1 else ('nok' if i.ok==0 else '') }}">{{ '✓' if i.ok==1 else ('✕' if i.ok==0 else '') }}</div>
       <div class="txt">{{ i.position }}. {{ i.text }}
-        {% if true %}<div class="small muted" style="margin-top:3px">{{ cil_badge(i.cil_type) if i.cil_type }}{% if i.organe %} · Organe : <b>{{ i.organe }}</b>{% endif %}{% if i.tooling %} · Outillage : {{ i.tooling }}{% endif %}{% if i.duration_min %} · {{ i.duration_min }} min{% endif %} · 👥 <b>{{ i.people or 1 }}</b> pers.</div>{% endif %}{% if i.expected %}<div class="expected">🎯 Situation attendue : <b>{{ i.expected }}</b></div>{% endif %}{% if i.doc_id %}<a class="doc-link" href="{{ url_for('doc_file', doc_id=i.doc_id) if i.file else i.url }}" target="_blank"><span class="doc-ic" style="background:{{ {'SOP':'#d71920','OPL':'#f08a00','TECH':'#1687e8'}.get(i.doc_type,'#17a45a') }}">{{ i.doc_type }}</span>{{ i.doc_title }}</a>{% endif %}{% if i.tag_code %}<div class="small" style="color:var(--red)">Non conforme → <a href="{{ url_for('tag_detail', tag_id=i.tag_id) }}"><b>{{ i.tag_code }}</b></a></div>{% endif %}</div>
+        {% if true %}<div class="small muted" style="margin-top:3px">{{ cil_badge(i.cil_type) if i.cil_type }}{% if i.organe %} · Organe : <b>{{ i.organe }}</b>{% endif %}{% if i.tooling %} · Outillage : {{ i.tooling }}{% endif %} · {{ dur_pill(i.actual_min, i.duration_min) }} · 👥 <b>{{ i.people or 1 }}</b> pers.</div>{% endif %}{% if i.expected %}<div class="expected">🎯 Situation attendue : <b>{{ i.expected }}</b></div>{% endif %}{% if i.doc_id %}<a class="doc-link" href="{{ url_for('doc_file', doc_id=i.doc_id) if i.file else i.url }}" target="_blank"><span class="doc-ic" style="background:{{ {'SOP':'#d71920','OPL':'#f08a00','TECH':'#1687e8'}.get(i.doc_type,'#17a45a') }}">{{ i.doc_type }}</span>{{ i.doc_title }}</a>{% endif %}{% if i.tag_code %}<div class="small" style="color:var(--red)">Non conforme → <a href="{{ url_for('tag_detail', tag_id=i.tag_id) }}"><b>{{ i.tag_code }}</b></a></div>{% endif %}</div>
       {% if i.ok==1 %}
-        <span class="btn green sm">Validé {{ i.validated_at[11:16] }}{% if i.actual_min %} · {{ i.actual_min }} min{% endif %}</span>
+        <span class="btn green sm">Validé {{ i.validated_at[11:16] }}</span>
         {% if editable %}<form class="inline" method="post" action="{{ url_for('task_item_reset', task_id=t.id, item_id=i.id) }}"><button class="btn grey sm" title="Annuler">↺</button></form>{% endif %}
-      {% elif i.ok==0 %}<span class="btn red sm">NOK {{ i.validated_at[11:16] }}{% if i.actual_min %} · {{ i.actual_min }} min{% endif %}</span>
+      {% elif i.ok==0 %}<span class="btn red sm">NOK {{ i.validated_at[11:16] }}</span>
         {% if editable and not i.tag_id %}<a class="btn ghost sm" href="{{ url_for('tag_new', equipment_id=t.equipment_id, organe=(i.organe or t.organe), description='Point non conforme : ' ~ i.text, task_item_id=i.id) }}" title="Facultatif">+ Lancer un TAG</a>
         <form class="inline" method="post" action="{{ url_for('task_item_reset', task_id=t.id, item_id=i.id) }}"><button class="btn grey sm" title="Annuler">↺</button></form>{% endif %}
       {% elif editable %}

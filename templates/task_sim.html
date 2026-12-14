@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_dur.html" import dur_pill %}
 {% from "_cil.html" import cil_badge with context %}
 {% block title %}Simulation — {{ cl.name }}{% endblock %}
 {% block heading %}🧪 Simulation — {{ cl.name }}{% endblock %}
@@ -12,7 +13,7 @@
     <div class="check" data-i="{{ loop.index0 }}">
       <div class="box"></div>
       <div class="txt">{{ i.position }}. {{ i.text }}
-        <div class="small muted" style="margin-top:3px">{{ cil_badge(i.cil_type) if i.cil_type }}{% if i.organe %} · Organe : <b>{{ i.organe }}</b>{% endif %}{% if i.tooling %} · Outillage : {{ i.tooling }}{% endif %}{% if i.duration_min %} · {{ i.duration_min }} min{% endif %} · 👥 <b>{{ i.people or 1 }}</b> pers.</div>
+        <div class="small muted" style="margin-top:3px">{{ cil_badge(i.cil_type) if i.cil_type }}{% if i.organe %} · Organe : <b>{{ i.organe }}</b>{% endif %}{% if i.tooling %} · Outillage : {{ i.tooling }}{% endif %} · {{ dur_pill(none, i.duration_min) }} · 👥 <b>{{ i.people or 1 }}</b> pers.</div>
         {% if i.expected %}<div class="expected">🎯 Situation attendue : <b>{{ i.expected }}</b></div>{% endif %}
         {% if i.doc_id %}<a class="doc-link" href="{{ url_for('doc_file', doc_id=i.doc_id) if i.file else i.url }}" target="_blank"><span class="doc-ic" style="background:{{ {'SOP':'#d71920','OPL':'#f08a00','TECH':'#1687e8'}.get(i.doc_type,'#17a45a') }}">{{ i.doc_type }}</span>{{ i.doc_title }}</a>{% endif %}
         <div class="small sim-nok-note" style="color:var(--red);display:none">Non conforme → en réel, l'opérateur peut lancer un TAG (facultatif) ; pas en simulation.</div>
@@ -67,6 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (act !== 'undo') {
       const v = parseInt(r.querySelector('.sim-min').value, 10);
       if (!(v >= 1 && v <= 1440)) { alert(T('Renseignez la durée réelle de cette tâche (en minutes, entre 1 et 1440).')); r.querySelector('.sim-min').focus(); return; }
+      if (!durConfirm(v, r.querySelector('.dur-pill'))) return;
       mins[i] = v;
     } else { mins[i] = 0; }
     if (!started && act !== 'undo') started = hhmm();
@@ -78,7 +80,8 @@ document.addEventListener('DOMContentLoaded', () => {
     r.querySelector('.sim-acts').style.display = state[i] ? 'none' : '';
     r.querySelector('.sim-done').style.display = state[i] ? '' : 'none';
     r.querySelector('.sim-nok-note').style.display = state[i] === 'nok' ? '' : 'none';
-    if (state[i]) { lbl.className = 'btn sm ' + (state[i] === 'ok' ? 'green' : 'red'); lbl.textContent = (state[i] === 'ok' ? T('Validé') : 'NOK') + ' ' + hhmm() + ' · ' + mins[i] + ' min'; }
+    if (state[i]) { lbl.className = 'btn sm ' + (state[i] === 'ok' ? 'green' : 'red'); lbl.textContent = (state[i] === 'ok' ? T('Validé') : 'NOK') + ' ' + hhmm(); }
+    durShow(r.querySelector('.dur-pill'), state[i] ? mins[i] : 0);
     refresh();
   }));
   fin.addEventListener('click', () => {
