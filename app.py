@@ -176,6 +176,7 @@ PERMS = [
     ("tbd_edit", "Saisir les données du tableau de bord de suivi AM"),
     ("tasks_simulate", "Simuler l'exécution des checklists (rien n'est enregistré)"),
     ("tags_delete", "Supprimer les TAGs qu'il a lui-même créés"),
+    ("tags_delete_all", "Supprimer tous les TAGs de ses usines"),
     ("audit_self", "Réaliser un self audit"),
     ("audit_pm", "Réaliser un audit Plant Manager"),
     ("audit_oe", "Réaliser un audit Groupe OE"),
@@ -2762,8 +2763,9 @@ def tag_edit_owner(t):
 
 
 def can_delete_tag(t):
-    """Administrateur : tous les TAGs. Avec le droit « Supprimer ses TAGs » : seulement les TAGs que la personne a créés."""
-    if is_admin():
+    """Administrateur : tous les TAGs. « Supprimer tous les TAGs de ses usines » : tout TAG de son périmètre
+    (déjà contrôlé par load_tag). « Supprimer ses TAGs » : seulement les TAGs que la personne a créés."""
+    if is_admin() or can("tags_delete_all"):
         return True
     return can("tags_delete") and t["created_by"] is not None and t["created_by"] == g.user["id"]
 

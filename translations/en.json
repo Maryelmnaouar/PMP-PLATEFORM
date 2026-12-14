@@ -953,6 +953,7 @@
 "Supprimer les TAGs qu'il a lui-même créés": "Delete the TAGs they created themselves",
 "Supprimer les copies de la base plus anciennes ?": "Delete older database copies?",
 "Supprimer les photos sans TAG": "Delete photos without TAG",
+"Supprimer tous les TAGs de ses usines": "Delete all TAGs of their plants",
 "Supprimer…": "Delete…",
 "Sur tablette : appui long sur une étiquette pour la saisir, puis faites-la glisser vers le niveau suivant. Vous pouvez aussi ouvrir l'étiquette et utiliser les boutons de statut.": "On tablet: long-press a label to grab it, then drag it to the next level. You can also open the label and use the status buttons.",
 "Synchronisation SAP : %d TAG(s) mis à jour%s.": "SAP synchronisation: %d TAG(s) updated%s.",
