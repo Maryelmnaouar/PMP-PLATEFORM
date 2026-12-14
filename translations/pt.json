@@ -436,6 +436,7 @@
 "Exemples": "Exemplos",
 "Expert ligne": "Especialista de linha",
 "Exécuter ses tâches / checklists": "Executar as suas tarefas / checklists",
+"Exécutez n'importe quelle checklist de votre périmètre comme un opérateur. Rien n'est enregistré.": "Execute qualquer checklist do seu perímetro como um operador. Nada é registado.",
 "Exécution des checklists (30 j) :": "Execução das checklists (30 d):",
 "Facultatif": "Facultativo",
 "Fermer": "Fechar",
@@ -608,6 +609,7 @@
 "Mise à jour par :": "Atualizado por:",
 "Mixte": "Misto",
 "Mo": "MB",
+"Mode simulation →": "Modo simulação →",
 "Modif. TAG par l'auteur": "Modif. TAG pelo autor",
 "Modifier": "Modificar",
 "Modifier / équipements": "Modificar / equipamentos",
@@ -903,6 +905,7 @@
 "Seuls les TAGs RCM et Safety passent par un avis SAP.": "Só as TAGs RCM e Safety passam por um aviso SAP.",
 "Simulation": "Simulação",
 "Simulation terminée : ": "Simulação terminada: ",
+"Simuler l'exécution des checklists (rien n'est enregistré)": "Simular a execução das checklists (nada é registado)",
 "Site": "Local",
 "Site :": "Local:",
 "Situation attendue": "Situação esperada",
@@ -1392,5 +1395,6 @@
 "🗑 Supprimer": "🗑 Eliminar",
 "🗑 Supprimer la checklist": "🗑 Eliminar a checklist",
 "🧪": "🧪",
-"🧪 Simulation —": "🧪 Simulação —"
+"🧪 Simulation —": "🧪 Simulação —",
+"🧪 Vous pouvez aussi vous entraîner sur toutes les checklists de votre périmètre, sans rien enregistrer.": "🧪 Também pode treinar em todas as checklists do seu perímetro, sem registar nada."
 }

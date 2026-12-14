@@ -436,6 +436,7 @@
 "Exemples": "Examples",
 "Expert ligne": "Line expert",
 "Exécuter ses tâches / checklists": "Execute their tasks / checklists",
+"Exécutez n'importe quelle checklist de votre périmètre comme un opérateur. Rien n'est enregistré.": "Run any checklist in your scope as an operator would. Nothing is saved.",
 "Exécution des checklists (30 j) :": "Checklist execution (30 d):",
 "Facultatif": "Optional",
 "Fermer": "Close",
@@ -608,6 +609,7 @@
 "Mise à jour par :": "Updated by:",
 "Mixte": "Mixed",
 "Mo": "MB",
+"Mode simulation →": "Simulation mode →",
 "Modif. TAG par l'auteur": "TAG edit by author",
 "Modifier": "Edit",
 "Modifier / équipements": "Edit / equipment",
@@ -903,6 +905,7 @@
 "Seuls les TAGs RCM et Safety passent par un avis SAP.": "Only RCM and Safety TAGs go through an SAP notification.",
 "Simulation": "Simulation",
 "Simulation terminée : ": "Simulation finished: ",
+"Simuler l'exécution des checklists (rien n'est enregistré)": "Simulate checklist execution (nothing is saved)",
 "Site": "Site",
 "Site :": "Site:",
 "Situation attendue": "Expected condition",
@@ -1392,5 +1395,6 @@
 "🗑 Supprimer": "🗑 Delete",
 "🗑 Supprimer la checklist": "🗑 Delete the checklist",
 "🧪": "🧪",
-"🧪 Simulation —": "🧪 Simulation —"
+"🧪 Simulation —": "🧪 Simulation —",
+"🧪 Vous pouvez aussi vous entraîner sur toutes les checklists de votre périmètre, sans rien enregistrer.": "🧪 You can also practise on every checklist in your scope, without saving anything."
 }

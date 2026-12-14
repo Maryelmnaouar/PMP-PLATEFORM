@@ -21,7 +21,7 @@
     <div class="side-logo"><img src="{{ url_for('static', filename='img/logo-ecbc.png') }}" alt="Equatorial Coca-Cola Bottling Company"></div>
     <div class="brand"><div class="logo">M</div><div><b>MAKINTI</b><small>Maintenance Autonome</small></div></div>
     <a class="nav {{ 'on' if ep=='home' }}" href="{{ url_for('home') }}">Accueil</a>
-    {% if can('tasks_exec') %}<a class="nav {{ 'on' if ep in ('my_tasks','task_run') }}" href="{{ url_for('my_tasks') }}">Mes tâches {% if nav_tasks %}<span class="badge">{{ nav_tasks }}</span>{% endif %}</a>{% endif %}
+    {% if can('tasks_exec') or can('tasks_simulate') %}<a class="nav {{ 'on' if ep in ('my_tasks','task_run','task_simulation') }}" href="{{ url_for('my_tasks') }}">Mes tâches {% if nav_tasks %}<span class="badge">{{ nav_tasks }}</span>{% endif %}</a>{% endif %}
     <a class="nav {{ 'on' if ep in ('tags_board','tag_detail','tag_new','tag_countermeasure') }}" href="{{ url_for('tags_board') }}">Suivi des anomalies</a>
     <a class="nav {{ 'on' if ep=='tags_list' }}" href="{{ url_for('tags_list') }}">Registre des TAGs</a>
     <a class="nav {{ 'on' if ep.startswith('checklist') }}" href="{{ url_for('checklists') }}">Checklists CILT</a>

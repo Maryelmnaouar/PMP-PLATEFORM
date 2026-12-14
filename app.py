@@ -174,6 +174,7 @@ PERMS = [
     ("dashboard_global", "Tableau de bord global (périmètre)"),
     ("tbd_view", "Voir le tableau de bord de suivi AM"),
     ("tbd_edit", "Saisir les données du tableau de bord de suivi AM"),
+    ("tasks_simulate", "Simuler l'exécution des checklists (rien n'est enregistré)"),
     ("audit_self", "Réaliser un self audit"),
     ("audit_pm", "Réaliser un audit Plant Manager"),
     ("audit_oe", "Réaliser un audit Groupe OE"),
@@ -1880,7 +1881,7 @@ def tbd_input():
 @app.route("/tasks")
 def my_tasks():
     u = g.user
-    if is_admin() and not request.args.get("reel"):
+    if can("tasks_simulate") and not request.args.get("reel") and (request.args.get("sim") or is_admin() or not can("tasks_exec")):
         return tasks_simulation()
     open_tasks = task_rows("k.assigned_to=? AND k.status IN ('À réaliser','En cours') AND k.due_date<=? ORDER BY k.due_date",
                            (u["id"], today().isoformat()))
@@ -1911,7 +1912,7 @@ def tasks_simulation():
 def task_simulation(cid):
     """Exécution simulée d'une checklist, comme un opérateur : tout se passe dans le navigateur, rien n'est enregistré
     (aucune tâche, aucun TAG, aucun impact sur les taux de réalisation)."""
-    if not is_admin():
+    if not can("tasks_simulate"):
         abort(403)
     cl = load_checklist(cid)
     items = q("""SELECT ci.*, d.id doc_id, d.title doc_title, d.doc_type, d.file, d.url FROM checklist_items ci

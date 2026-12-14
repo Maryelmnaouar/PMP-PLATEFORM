@@ -4,6 +4,7 @@
 {% block heading %}Mes tâches{% endblock %}
 {% block subheading %}Tâches CILT distribuées par l'administrateur · taux de réalisation de la semaine : {{ k.rate }} %{% endblock %}
 {% block content %}
+{% if can('tasks_simulate') %}<div class="sim-banner">🧪 Vous pouvez aussi vous entraîner sur toutes les checklists de votre périmètre, sans rien enregistrer. <a href="{{ url_for('my_tasks', sim=1) }}">Mode simulation →</a></div>{% endif %}
 <div class="card">
   <h3>À réaliser</h3>
   <div class="tbl-wrap"><table>
