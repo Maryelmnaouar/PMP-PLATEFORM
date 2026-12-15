@@ -61,7 +61,7 @@
     <input type="hidden" name="to" value="Traité">
     <div class="field"><label class="lbl">Anomalie traitée par *</label><select name="treated_by" required><option value="">— Choisir —</option>{% for u in users %}<option value="{{ u.id }}">{{ u.name }} ({{ u.role|t }})</option>{% endfor %}</select></div>
     <div class="field only-sap"><label class="lbl">N° d'OT *</label><input type="text" name="ot_number" inputmode="numeric"></div>
-    <div class="field"><label class="lbl">Commentaire sur le traitement *</label><textarea name="comment" required minlength="3" maxlength="1000" rows="3" placeholder="Ex. joint remplacé, fuite supprimée, réglage refait…"></textarea></div>
+    <div class="field"><label class="lbl">Commentaire sur le traitement <span class="muted">(facultatif)</span></label><textarea name="comment" maxlength="1000" rows="3" placeholder="Ex. joint remplacé, fuite supprimée, réglage refait…"></textarea></div>
     <div class="row"><button class="btn green">Valider</button><button type="button" class="btn grey" onclick="closeModal('modal-traite')">Annuler</button></div>
   </form>
 </div></div>

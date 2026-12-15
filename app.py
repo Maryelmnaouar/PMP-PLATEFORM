@@ -2610,11 +2610,9 @@ def tag_move(tag_id):
         treated_by = treated_form or t["treated_by"]
         if not treated_by:
             return fail("Indiquez la personne qui a traité l'anomalie.")
-        comment = (comment or "").strip()
-        if len(comment) < 3:
-            return fail("Ajoutez un commentaire sur le traitement de l'anomalie.")
+        comment = (comment or "").strip()            # commentaire facultatif
         sets += ["treat_comment=?"]
-        vals += [comment[:1000]]
+        vals += [comment[:1000] or None]
         if needs_sap(t) and not (ot or t["ot_number"]):
             return fail("Le N° d'OT est obligatoire pour passer un TAG %s en « Traité »." % TAG_TYPE[t["type"]]["label"])
         sets += ["resolved_at=?", "treated_by=?", "treatment_start=COALESCE(treatment_start, ?)"]
