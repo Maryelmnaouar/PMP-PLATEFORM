@@ -58,6 +58,7 @@
         <tr><td class="muted">Machine</td><td>{{ t.eq_ref }} · {{ t.eq_name|short }}</td><td class="muted">Organe</td><td>{{ t.organe or '—' }}</td></tr>
         <tr><td class="muted">Découverte par</td><td>{{ t.observed_name or '—' }}</td><td class="muted">Date d'observation</td><td>{{ t.observed_at|d }}</td></tr>
         <tr><td class="muted">Traitée par</td><td>{{ t.treated_name or '—' }}</td>{% if is_sap %}<td class="muted">Avis / OT</td><td>{{ t.sap_notif or '—' }} / {{ t.ot_number or '—' }}</td>{% else %}<td></td><td></td>{% endif %}</tr>
+        {% if t.treat_comment %}<tr><td class="muted">Commentaire de traitement</td><td colspan="3">{{ t.treat_comment }}</td></tr>{% endif %}
         <tr><td class="muted">Début de traitement</td><td>{{ t.treatment_start|dt }}</td><td class="muted">Résolution</td><td>{{ t.resolved_at|dt }}</td></tr>
       </table></div>
       <p><b>Description :</b> {{ t.description }}</p>
@@ -119,6 +120,7 @@
     <input type="hidden" name="to" value="Traité">
     <div class="field"><label class="lbl">Anomalie traitée par *</label><select name="treated_by" required><option value="">— Choisir —</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id==t.treated_by }}>{{ u.name }} ({{ u.role|t }})</option>{% endfor %}</select></div>
     {% if is_sap %}<div class="field"><label class="lbl">N° d'OT *</label><input type="text" name="ot_number" value="{{ t.ot_number or '' }}" required inputmode="numeric"></div>{% endif %}
+    <div class="field"><label class="lbl">Commentaire sur le traitement *</label><textarea name="comment" required minlength="3" maxlength="1000" rows="3" placeholder="Ex. joint remplacé, fuite supprimée, réglage refait…"></textarea></div>
     <div class="row"><button class="btn green">Valider</button><button type="button" class="btn grey" onclick="closeModal('modal-traite')">Annuler</button></div>
   </form>
 </div></div>

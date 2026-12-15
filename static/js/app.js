@@ -119,6 +119,8 @@ const T = s => (window.I18N && window.I18N[s]) || s;
         if (ot) { ot.value = card.dataset.ot || ''; ot.required = isSap && to === 'Traité'; }
         const tb = f.querySelector('[name=treated_by]');
         if (tb) tb.value = card.dataset.treated || '';
+        const cm = f.querySelector('[name=comment]');
+        if (cm) cm.value = '';
         openModal(mid);
         return;
       }

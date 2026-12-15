@@ -694,6 +694,13 @@ def import_tags_abco(conn):
     conn.commit()
 
 
+def migrate_treat_comment(conn):
+    """Commentaire saisi par la personne qui passe un TAG en « Traité »."""
+    if "treat_comment" not in [r[1] for r in conn.execute("PRAGMA table_info(tags)").fetchall()]:
+        conn.execute("ALTER TABLE tags ADD COLUMN treat_comment TEXT")
+    conn.commit()
+
+
 def migrate_i18n(conn):
     """Langue de l'interface choisie par chaque utilisateur (colonne ajoutée si absente)."""
     cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
@@ -749,6 +756,7 @@ def init_db():
             migrate_cl_people(conn)
             migrate_cm_actions(conn)
             import_tags_abco(conn)
+            migrate_treat_comment(conn)
             conn.close()
             return
         if row and row[0] in MIGRATABLE_VERSIONS:
@@ -767,6 +775,7 @@ def init_db():
             migrate_cl_people(conn)
             migrate_cm_actions(conn)
             import_tags_abco(conn)
+            migrate_treat_comment(conn)
             conn.execute("UPDATE meta SET value=? WHERE key='schema'", (SCHEMA_VERSION,))
             conn.commit()
             conn.close()
@@ -794,6 +803,7 @@ def init_db():
     migrate_cl_people(conn)
     migrate_cm_actions(conn)
     import_tags_abco(conn)
+    migrate_treat_comment(conn)
     conn.commit()
     conn.close()
 
@@ -2600,6 +2610,11 @@ def tag_move(tag_id):
         treated_by = treated_form or t["treated_by"]
         if not treated_by:
             return fail("Indiquez la personne qui a traité l'anomalie.")
+        comment = (comment or "").strip()
+        if len(comment) < 3:
+            return fail("Ajoutez un commentaire sur le traitement de l'anomalie.")
+        sets += ["treat_comment=?"]
+        vals += [comment[:1000]]
         if needs_sap(t) and not (ot or t["ot_number"]):
             return fail("Le N° d'OT est obligatoire pour passer un TAG %s en « Traité »." % TAG_TYPE[t["type"]]["label"])
         sets += ["resolved_at=?", "treated_by=?", "treatment_start=COALESCE(treatment_start, ?)"]
@@ -2613,7 +2628,7 @@ def tag_move(tag_id):
         sets += ["treatment_start=NULL", "treated_by=NULL"]
     ex("UPDATE tags SET " + ", ".join(sets) + " WHERE id=?", vals + [tag_id])
     ex("INSERT INTO tag_history(tag_id,user_id,from_status,to_status,comment,at) VALUES(?,?,?,?,?,?)",
-       (tag_id, g.user["id"], t["status"], target, comment or ("OT %s" % ot if ot else ""), now()))
+       (tag_id, g.user["id"], t["status"], target, (comment + (" · OT %s" % ot if ot else "")) if comment else ("OT %s" % ot if ot else ""), now()))
     msg = "%s → %s" % (t["tag_code"], STATUS_INFO[target]["board"])
     if wants_json:
         return jsonify(ok=True, message=msg)
