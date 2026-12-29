@@ -635,51 +635,6 @@ def _norm_name(v):
     return " ".join(unicodedata.normalize("NFKD", v or "").encode("ascii", "ignore").decode().lower().split())
 
 
-def import_users_wp1(conn):
-    """Une fois : SGA1/2/3 de la ligne WATER PET1 (Cobomi), machines rattachées, chefs d'équipe et opérateurs avec leur chef.
-    Sans rien modifier d'existant (identifiant déjà pris = personne gardée telle quelle). Le mot de passe provisoire vient de
-    la variable d'environnement IMPORT_USERS_PASSWORD (changement obligatoire à la première connexion) ; tant qu'elle
-    n'est pas définie, rien n'est créé."""
-    if conn.execute("SELECT 1 FROM meta WHERE key='import_users_wp1'").fetchone():
-        return
-    pwd = os.environ.get("IMPORT_USERS_PASSWORD", "")
-    if not pwd:
-        return
-    from users_import_wp1 import WP1_SGA, WP1_TEAM
-    line = conn.execute("SELECT id, plant_id FROM lines WHERE code=?", (WP1_LINE[0],)).fetchone()
-    if not line:
-        return
-    line_id, plant_id = line[0], line[1]
-    stamp = now()
-    sga = {}
-    for name, refs in WP1_SGA.items():
-        r = conn.execute("SELECT id FROM sga WHERE line_id=? AND UPPER(name)=?", (line_id, name)).fetchone()
-        sga[name] = r[0] if r else conn.execute("INSERT INTO sga(line_id, name, created_at) VALUES(?,?,?)", (line_id, name, stamp)).lastrowid
-        for ref in refs:
-            conn.execute("UPDATE equipment SET sga_id=? WHERE line_id=? AND reference=? AND sga_id IS NULL", (sga[name], line_id, ref))
-    chef = None
-    for nom, prenom, kind, sg, login in WP1_TEAM:
-        role = "Chef d'équipe Production" if kind == "chef" else "Opérateur"
-        full = " ".join(w.capitalize() for w in (nom + " " + prenom).split())
-        ex_u = conn.execute("SELECT id FROM users WHERE LOWER(username)=?", (login.lower(),)).fetchone()
-        if ex_u:
-            uid = ex_u[0]
-        else:
-            uid = conn.execute("INSERT INTO users(name, username, role, password_hash, plant_id, permissions, active, must_change_password) "
-                               "VALUES(?,?,?,?,?,?,1,1)", (full, login, role, generate_password_hash(pwd), plant_id,
-                                                          json.dumps(ROLE_DEFAULTS[role]))).lastrowid
-            conn.execute("INSERT OR IGNORE INTO user_plants(user_id, plant_id) VALUES(?,?)", (uid, plant_id))
-            conn.execute("INSERT OR IGNORE INTO user_lines(user_id, line_id) VALUES(?,?)", (uid, line_id))
-            if sg:
-                conn.execute("INSERT OR IGNORE INTO user_sga(user_id, sga_id) VALUES(?,?)", (uid, sga[sg]))
-            if kind == "op" and chef:
-                conn.execute("UPDATE users SET supervisor_id=? WHERE id=?", (chef, uid))
-        if kind == "chef":
-            chef = uid
-    conn.execute("INSERT INTO meta(key, value) VALUES('import_users_wp1', ?)", (stamp,))
-    conn.commit()
-
-
 def import_tags_abco(conn):
     """Import unique des TAGs historiques d'ABCO (fichier Tags Oujda). Les personnes sont retrouvées par leur nom ;
     une personne absente de la plateforme est créée en compte désactivé (à activer par l'administrateur).
@@ -802,7 +757,6 @@ def init_db():
             migrate_cl_people(conn)
             migrate_cm_actions(conn)
             import_tags_abco(conn)
-            import_users_wp1(conn)
             migrate_treat_comment(conn)
             conn.close()
             return
@@ -822,7 +776,6 @@ def init_db():
             migrate_cl_people(conn)
             migrate_cm_actions(conn)
             import_tags_abco(conn)
-            import_users_wp1(conn)
             migrate_treat_comment(conn)
             conn.execute("UPDATE meta SET value=? WHERE key='schema'", (SCHEMA_VERSION,))
             conn.commit()
@@ -851,7 +804,6 @@ def init_db():
     migrate_cl_people(conn)
     migrate_cm_actions(conn)
     import_tags_abco(conn)
-    import_users_wp1(conn)
     migrate_treat_comment(conn)
     conn.commit()
     conn.close()
