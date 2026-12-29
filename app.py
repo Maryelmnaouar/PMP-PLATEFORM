@@ -22,7 +22,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from markupsafe import Markup, escape
 
 import sap_integration as sap
-from organes_data import ORGANES, CBGS_PLANT, RGB2_LINE, RGB2_EQUIPMENT, PET2_LINE, PET2_EQUIPMENT, UTL_LINE, UTL_EQUIPMENT, ABCO_PLANT, WATR_LINE, WATR_EQUIPMENT
+from organes_data import ORGANES, CBGS_PLANT, RGB2_LINE, RGB2_EQUIPMENT, PET2_LINE, PET2_EQUIPMENT, UTL_LINE, UTL_EQUIPMENT, ABCO_PLANT, WATR_LINE, WATR_EQUIPMENT, WP1_LINE, WP1_EQUIPMENT
 import pg_store
 import i18n
 from flask import render_template as _flask_render_template
@@ -562,6 +562,7 @@ def seed_cbgs(conn):
     _seed_plant_lines(conn, "seed_cbgs_rgb2", [(RGB2_LINE, RGB2_EQUIPMENT)])
     _seed_plant_lines(conn, "seed_cbgs_pet2_utl", [(PET2_LINE, PET2_EQUIPMENT), (UTL_LINE, UTL_EQUIPMENT)])
     _seed_plant_lines(conn, "seed_abco_watr", [(WATR_LINE, WATR_EQUIPMENT)], plant=ABCO_PLANT)
+    _seed_plant_lines(conn, "seed_cobomi_water_pet1", [(WP1_LINE, WP1_EQUIPMENT)], plant=BASE_PLANT)
 
 
 def organe_label(o):
