@@ -23,15 +23,18 @@
       <div class="field"><label class="lbl">Date d'observation *</label><input type="date" name="observed_at" id="observed_at" value="{{ v.observed_at or '' }}" required></div>
     </div>
     {% set eq_plants = equipment|groupby('plant_id') %}
-    {% if eq_plants|length > 1 %}
-    {# Personne affectée à plusieurs usines : choisir l'usine, puis la ligne ; seules leurs machines sont proposées #}
+    {% set eq_lines = equipment|groupby('line_id') %}
+    {% if eq_plants|length > 1 or eq_lines|length > 1 %}
+    {# Plusieurs usines ou plusieurs lignes : choisir l'usine (si plusieurs), puis la ligne ; seules leurs machines sont proposées #}
     <div class="grid g2">
+      {% if eq_plants|length > 1 %}
       <div class="field"><label class="lbl" for="tag_plant">Usine *</label>
         <select id="tag_plant" required><option value="">— Choisir l'usine —</option>
           {% for pg in eq_plants %}<option value="{{ pg.grouper }}">{{ pg.list[0].plant_name }}</option>{% endfor %}</select></div>
+      {% else %}<input type="hidden" id="tag_plant" value="{{ eq_plants[0].grouper }}">{% endif %}
       <div class="field"><label class="lbl" for="tag_line">Ligne *</label>
         <select id="tag_line" required><option value="">— Choisir la ligne —</option>
-          {% for lg in equipment|groupby('line_id') %}<option value="{{ lg.grouper }}" data-plant="{{ lg.list[0].plant_id }}">{{ lg.list[0].line_name }}</option>{% endfor %}</select></div>
+          {% for lg in eq_lines %}<option value="{{ lg.grouper }}" data-plant="{{ lg.list[0].plant_id }}">{{ lg.list[0].line_name }}</option>{% endfor %}</select></div>
     </div>
     {% endif %}
     <div class="field"><label class="lbl">Machine *</label>

@@ -403,7 +403,7 @@ document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click'
 })();
 
 
-// Lancer un TAG (personne affectée à plusieurs usines) : usine → lignes de cette usine → machines de cette ligne
+// Lancer un TAG (plusieurs usines ou plusieurs lignes) : usine → lignes de cette usine → machines de cette ligne
 (function () {
   const ps = document.getElementById('tag_plant'), ls = document.getElementById('tag_line'), es = document.getElementById('equipment_id');
   if (!ps || !ls || !es) return;
@@ -426,7 +426,7 @@ document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click'
     es.value = keep && Array.from(es.options).some(o => o.value === keep) ? keep : '';
     if (es.value !== before) es.dispatchEvent(new Event('change', { bubbles: true }));
   }
-  ps.addEventListener('change', () => { fillLines(); fillMachines(); });
+  if (ps.tagName === 'SELECT') ps.addEventListener('change', () => { fillLines(); fillMachines(); });
   ls.addEventListener('change', () => fillMachines());
   const cur = es.value;
   const curOpt = cur ? es.querySelector('option[value="' + cur + '"]') : null;
